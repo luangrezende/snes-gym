@@ -1,7 +1,5 @@
-# ai-engine-tools
-.claude/session/
+# Claude Code
 .claude/settings.local.json
-.claude/.ai-engine/
 CLAUDE.local.md
 
 # Python
