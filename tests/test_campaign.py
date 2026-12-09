@@ -4,13 +4,15 @@ import json
 import random
 import threading
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
-from snes_gym import archive, campaign
+from snes_gym import archive, campaign, statefiles
 from snes_gym import game as g
 from snes_gym.env import GameEnv
 from snes_gym.reward import RewardEngine
+from snes_gym.statefiles import stored
 from snes_gym.training.rival import Metrics, is_better
 
 from .conftest import make_game, make_raw
@@ -187,6 +189,72 @@ def test_finishing_a_level_records_the_start_of_the_next_one_through_the_game(tm
     assert game.state_path("f2.State").read_bytes() == b"estado gravado"
     assert link.pressed[-2:] == [["B"], ["B"]]
     assert not game.state_path("f3.State").exists()
+
+
+def _live_at(game, level):
+    from snes_gym.paths import data_home
+
+    folder = data_home() / "live" / game.id
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / campaign.RESUME_INFO).write_text(json.dumps({"level": level}), encoding="utf-8")
+
+
+def _following_game(tmp_path):
+    camp = {**CAMPAIGN, "follow_live": True, "review_share": 0, "ahead_share": 0}
+    return _game(tmp_path, ["f1.State", "f2.State", "f3.State"], levels_passed=0, campaign=camp)
+
+
+def test_training_follows_the_level_the_live_is_fighting(tmp_path):
+    game = _following_game(tmp_path)
+    _live_at(game, 2)
+    assert campaign.training_pool(game) == ["f3.State"]
+    assert campaign.role_pool(game, "start") == ("start", ["f3.State"])
+
+
+def test_training_without_a_live_record_stays_on_the_frontier(tmp_path):
+    assert campaign.training_pool(_following_game(tmp_path)) == ["f1.State"]
+
+
+def test_live_level_is_ignored_when_following_is_off(tmp_path):
+    game = _game(tmp_path, ["f1.State", "f2.State", "f3.State"], levels_passed=0)
+    _live_at(game, 2)
+    assert "f3.State" not in campaign.training_pool(game)
+
+
+def _playing_game(tmp_path):
+    camp = {**CAMPAIGN, "between": [{"play": True, "steps": 50, "until": "x >= 20"}]}
+    return _game(tmp_path, ["f1.State", "f2.State"], campaign=camp)
+
+
+def test_play_step_between_levels_lets_the_player_choose_until_the_condition_holds(tmp_path):
+    link = FakeLink()
+    env = GameEnv(link, _playing_game(tmp_path))
+    env.start_pool = ["f1.State"]
+    env.reset(seed=0)
+    seen = []
+
+    def player(obs):
+        seen.append(obs.shape)
+        return 1
+
+    campaign.enter_next(env, 1, player=player)
+    per_step = 2 * env.game.action_repeat
+    assert 20 <= link.x < 20 + per_step and len(seen) == link.x // per_step
+    assert seen[0] == env.observation_space.shape
+
+
+def test_play_step_without_a_player_holds_nothing_for_its_steps(tmp_path):
+    link = FakeLink()
+    env = GameEnv(link, _playing_game(tmp_path))
+    env.start_pool = ["f1.State"]
+    env.reset(seed=0)
+    campaign.enter_next(env, 1)
+    assert link.x == 0 and link.pressed[-50:] == [[]] * 50
+
+
+def test_play_step_with_buttons_is_refused():
+    with pytest.raises(g.GameError, match="play"):
+        make_game(campaign={**CAMPAIGN, "between": [{"play": True, "buttons": ["B"], "steps": 3}]})
 
 
 class CabinLink(SavingLink):
@@ -592,6 +660,27 @@ def test_role_without_starts_falls_back_to_the_mixed_draw_and_says_so(tmp_path):
     assert campaign.role_pool(game, "hotspot", passed=0) == ("mix", campaign.training_pool(game, passed=0))
 
 
+def test_emulator_with_a_level_role_trains_only_that_level_even_beyond_the_frontier(tmp_path):
+    game = _game(tmp_path, ["f1.State", "f3.State"], levels_passed=0)
+    assert campaign.role_pool(game, "level:Fase 3", passed=0) == ("level:Fase 3", ["f3.State"])
+
+
+def test_level_role_without_a_recorded_start_falls_back_to_the_mixed_draw(tmp_path):
+    game = _game(tmp_path, ["f1.State"], levels_passed=0)
+    assert campaign.role_pool(game, "level:Fase 3", passed=0) == (
+        "mix",
+        campaign.training_pool(game, passed=0),
+    )
+
+
+def test_level_role_must_name_a_level_of_the_campaign():
+    assert (
+        make_game(campaign={**CAMPAIGN, "roles": ["mix", "level:Fase 2"]}).campaign.roles[1] == "level:Fase 2"
+    )
+    with pytest.raises(g.GameError, match="roles"):
+        make_game(campaign={**CAMPAIGN, "roles": ["level:Fase 9"]})
+
+
 def test_unknown_role_is_refused():
     with pytest.raises(g.GameError, match="roles"):
         make_game(campaign={**CAMPAIGN, "roles": ["start", "voar"]})
@@ -842,3 +931,318 @@ def test_archive_takes_cells_from_many_emulators_at_once(tmp_path):
         len(json.loads((tmp_path / "states" / archive.FOLDER / archive.INDEX).read_text("utf-8"))["cells"])
         == 240
     )
+
+
+def test_live_from_start_begins_at_the_first_level_and_repeats_the_lost_one(tmp_path):
+    game = _game(tmp_path, ["f1.State", "f2.State", "f3.State"], levels_passed=2, live={"from_start": True})
+    assert campaign.live_start(game) == 0
+    assert campaign.level_after_loss(game, 1) == 1
+
+
+def test_live_without_from_start_begins_at_the_frontier(tmp_path):
+    game = _game(tmp_path, ["f1.State", "f2.State", "f3.State"], levels_passed=2)
+    assert campaign.live_start(game) == 2
+    assert campaign.level_after_loss(game, 0) == 2
+
+
+def test_live_continue_runs_the_game_screens_and_says_when_a_wait_failed():
+    class Env:
+        def __init__(self, game, results):
+            self.game, self.results, self.calls = game, list(results), []
+
+        def press(self, buttons, steps, until="", every=0):
+            self.calls.append((buttons, steps, until))
+            return self.results.pop(0)
+
+    on_loss = [
+        {"buttons": [], "steps": 500, "until": "x == 0"},
+        {"buttons": ["Start"], "steps": 2},
+        {"buttons": [], "steps": 500, "until": "lives == 3"},
+    ]
+    game = make_game(campaign=CAMPAIGN, live={"on_loss": on_loss})
+    ok = Env(game, [True, True, True])
+    assert campaign.continue_after_loss(ok)
+    assert ok.calls[1] == (("Start",), 2, "")
+    stuck = Env(game, [False])
+    assert not campaign.continue_after_loss(stuck)
+    assert len(stuck.calls) == 1
+    assert not campaign.continue_after_loss(Env(make_game(campaign=CAMPAIGN), []))
+
+
+def test_live_continue_is_checked_against_the_ram_signals():
+    with pytest.raises(g.GameError, match="until"):
+        make_game(campaign=CAMPAIGN, live={"on_loss": [{"buttons": [], "steps": 5, "until": "vida == 0"}]})
+    with pytest.raises(g.GameError, match="on_loss"):
+        make_game(live={"on_loss": [{"buttons": ["Start"], "steps": 2}]})
+
+
+def test_live_intro_walks_the_game_screens_from_the_power_on_state(tmp_path):
+    intro = [
+        {"buttons": [], "steps": 225},
+        {"buttons": ["Start"], "steps": 1},
+        {"buttons": ["Y"], "steps": 1},
+    ]
+
+    class Link:
+        def __init__(self):
+            self.loaded = []
+
+        def load_state(self, path):
+            self.loaded.append(Path(path).name)
+            return "quadro do boot"
+
+    class Env:
+        def __init__(self, game, results):
+            self.game, self.results, self.calls = game, list(results), []
+            self.link, self.last_frame = Link(), None
+
+        def press(self, buttons, steps, until="", every=0):
+            self.calls.append((buttons, steps))
+            return self.results.pop(0)
+
+    live = {"from_start": True, "intro": intro, "intro_state": "boot.State"}
+    game = _game(tmp_path, ["f1.State", "boot.State"], live=live)
+    env = Env(game, [True, True, True])
+    assert campaign.run_intro(env)
+    assert env.link.loaded == ["boot.State"] and env.last_frame == "quadro do boot"
+    assert env.calls == [((), 225), (("Start",), 1), (("Y",), 1)]
+    assert not campaign.run_intro(Env(game, [True, False]))
+    assert not campaign.run_intro(Env(_game(tmp_path / "sem", ["f1.State"], live=live), []))
+    assert not campaign.run_intro(Env(make_game(campaign=CAMPAIGN), []))
+
+
+def test_live_intro_needs_its_power_on_state_and_known_signals():
+    with pytest.raises(g.GameError, match="intro_state"):
+        make_game(campaign=CAMPAIGN, live={"intro": [{"buttons": ["Start"], "steps": 1}]})
+    with pytest.raises(g.GameError, match="until"):
+        make_game(
+            campaign=CAMPAIGN,
+            live={"intro": [{"buttons": [], "steps": 5, "until": "vida == 0"}], "intro_state": "b.State"},
+        )
+
+
+def test_live_reopens_at_the_fight_it_was_in_and_not_at_the_first_one(tmp_path):
+    class Link:
+        def save_state(self, path):
+            Path(path).write_bytes(b"luta")
+
+    class Env:
+        link = Link()
+
+    game = make_game(campaign=CAMPAIGN, live={"from_start": True})
+    assert campaign.load_resume(game, tmp_path) is None
+    campaign.save_resume(Env(), tmp_path, 2)
+    level, state = campaign.load_resume(game, tmp_path)
+    assert level == 2 and state.read_bytes() == b"luta"
+    assert campaign.load_resume(make_game(campaign=CAMPAIGN), tmp_path) is None
+    (tmp_path / campaign.RESUME_INFO).write_text('{"level": 9}', encoding="utf-8")
+    assert campaign.load_resume(game, tmp_path) is None
+
+
+def test_the_fight_number_of_the_current_run_survives_a_reopen(tmp_path):
+    class Link:
+        def save_state(self, path):
+            Path(path).write_bytes(b"luta")
+
+    class Env:
+        link = Link()
+
+    assert campaign.resume_fight(tmp_path) == 0
+    campaign.save_resume(Env(), tmp_path, 1, fight=3)
+    assert campaign.resume_fight(tmp_path) == 3
+    campaign.save_resume(Env(), tmp_path, 1)
+    assert campaign.resume_fight(tmp_path) == 0
+
+
+def test_the_order_of_a_shuffled_run_follows_the_fights_and_restarts_with_a_new_run():
+    order = campaign.run_order([], 1, 0)
+    order = campaign.run_order(order, 1, 0)
+    assert order == [0]
+    order = campaign.run_order(order, 2, 2)
+    order = campaign.run_order(order, 3, 1)
+    assert order == [0, 2, 1]
+    assert campaign.run_order(order, 1, 5) == [5]
+
+
+def test_fights_before_a_reopen_without_record_stay_unknown_in_the_order():
+    assert campaign.run_order([], 3, 4) == [None, None, 4]
+    assert campaign.run_order([7], 2, None) == [7, None]
+
+
+def test_the_order_of_the_current_run_survives_a_reopen(tmp_path):
+    class Link:
+        def save_state(self, path):
+            Path(path).write_bytes(b"luta")
+
+    class Env:
+        link = Link()
+
+    assert campaign.resume_order(tmp_path) == []
+    campaign.save_resume(Env(), tmp_path, 1, fight=3, order=[0, None, 1])
+    assert campaign.resume_order(tmp_path) == [0, None, 1] and campaign.resume_fight(tmp_path) == 3
+
+
+def test_review_weights_give_more_review_to_the_level_it_loses_most(tmp_path):
+    names = ["f1.State", "f1-meio.State", "f2.State", "f3.State"]
+    weights = {"Fase 1": 0.2, "Fase 2": 1.0}
+    game = _game(tmp_path, names, levels_passed=2, campaign={**CAMPAIGN, "review_weights": weights})
+    review = campaign._earlier(game, 2)
+    fase1 = review.count("f1.State") + review.count("f1-meio.State")
+    assert review.count("f2.State") == 5 * fase1 and review.count("f1.State") == review.count("f1-meio.State")
+
+
+def test_review_without_weights_stays_one_copy_per_start(tmp_path):
+    names = ["f1.State", "f1-meio.State", "f2.State", "f3.State"]
+    game = _game(tmp_path, names, levels_passed=2)
+    assert sorted(campaign._earlier(game, 2)) == ["f1-meio.State", "f1.State", "f2.State"]
+
+
+def test_review_weight_zero_leaves_the_level_out_of_the_review(tmp_path):
+    names = ["f1.State", "f1-meio.State", "f2.State", "f3.State"]
+    weights = {"Fase 1": 0, "Fase 2": 1}
+    game = _game(tmp_path, names, levels_passed=2, campaign={**CAMPAIGN, "review_weights": weights})
+    assert set(campaign._earlier(game, 2)) == {"f2.State"}
+
+
+@pytest.mark.parametrize("weights", [{"Fase 9": 1}, {"Fase 1": -1}, {"Fase 1": "muito"}, ["Fase 1"]])
+def test_review_weights_must_name_real_levels_with_non_negative_numbers(tmp_path, weights):
+    with pytest.raises(g.GameError, match="review_weights|peso de revisão"):
+        _game(tmp_path, ["f1.State"], campaign={**CAMPAIGN, "review_weights": weights})
+
+
+def test_target_fixes_the_training_level_over_the_live_and_the_frontier(tmp_path):
+    names = ["f1.State", "f1-meio.State", "f2.State", "f3.State"]
+    game = _game(
+        tmp_path, names, levels_passed=0, campaign={**CAMPAIGN, "target": "Fase 3", "follow_live": True}
+    )
+    assert campaign.training_level(game) == 2
+
+
+def test_target_without_its_start_falls_back_to_the_frontier(tmp_path):
+    game = _game(
+        tmp_path, ["f1.State", "f1-meio.State"], levels_passed=0, campaign={**CAMPAIGN, "target": "Fase 3"}
+    )
+    assert campaign.training_level(game) == 0
+
+
+def test_target_must_be_a_level(tmp_path):
+    with pytest.raises(g.GameError, match="target"):
+        _game(tmp_path, ["f1.State"], campaign={**CAMPAIGN, "target": "Fase 9"})
+
+
+def test_live_game_over_goes_back_a_level_and_never_below_the_first(tmp_path):
+    live = {"from_start": True, "on_loss": [{"buttons": [], "steps": 1}], "game_over_back": 1}
+    game = _game(tmp_path, ["f1.State", "f2.State", "f3.State"], levels_passed=2, live=live)
+    assert campaign.level_after_game_over(game, 2) == 1
+    assert campaign.level_after_game_over(game, 0) == 0
+
+
+def test_live_game_over_back_needs_the_continue_screens_and_a_campaign(tmp_path):
+    with pytest.raises(g.GameError, match="game_over_back pede"):
+        _game(
+            tmp_path,
+            ["f1.State", "f2.State"],
+            levels_passed=0,
+            live={"from_start": True, "game_over_back": 1},
+        )
+    live = {"from_start": True, "on_loss": [{"buttons": [], "steps": 1}], "game_over_back": 9}
+    with pytest.raises(g.GameError, match="entre 0"):
+        _game(tmp_path / "b", ["f1.State", "f2.State"], levels_passed=0, live=live)
+
+
+def test_snes9x_needs_only_the_starts_the_training_begins_from(tmp_path):
+    from snes_gym.session import snes9x_blockers
+
+    names = ["f1.State", "f1-meio.State"]
+    game = _game(
+        tmp_path, ["f1.State", "f1-meio.State", "f2.State"], campaign={**CAMPAIGN, "checkpoint_every": 100}
+    )
+    assert len(snes9x_blockers(game)) == 2 and all("states/snes9x/" in b for b in snes9x_blockers(game))
+    (game.states_dir / "snes9x").mkdir()
+    for name in names:
+        (game.states_dir / "snes9x" / name).write_bytes(b"estado")
+    assert snes9x_blockers(game) == []
+
+
+class Snes9xSavingLink(FakeLink):
+    """Como o host do Snes9x direto: grava e lê em snes9x/ ao lado do caminho pedido."""
+
+    def save_state(self, path):
+        target = stored(Path(path), "snes9x")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"estado snes9x")
+
+
+def test_with_snes9x_the_next_level_is_recorded_in_its_own_folder_and_seen_by_the_campaign(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(statefiles, "_chosen", "snes9x")
+    game = _game(tmp_path, ["f1.State"])
+    (game.states_dir / "snes9x").mkdir()
+    (game.states_dir / "snes9x" / "f1.State").write_bytes(b"estado")
+    env = GameEnv(Snes9xSavingLink(), game, max_steps=50)
+    env.on_finish = campaign.record_next_level
+    env.start_pool = ["f1.State"]
+    env.reset(seed=0)
+    done, info = False, {}
+    while not done:
+        _, _, terminated, truncated, info = env.step(1)
+        done = terminated or truncated
+    assert info["outcome"] == "finished"
+    assert (game.states_dir / "snes9x" / "f2.State").read_bytes() == b"estado snes9x"
+    assert not game.state_path("f2.State").exists()
+    assert not list((game.states_dir / "snes9x").glob("*gravando*"))
+    assert campaign.frontier(game, passed=1) == 1
+    monkeypatch.setattr(statefiles, "_chosen", "emuhawk")
+    assert campaign.frontier(game, passed=1) == 0
+
+
+class PressingEnv:
+    def __init__(self, game, results):
+        self.game, self.results, self.calls = game, list(results), []
+
+    def press(self, buttons, steps, until="", every=0):
+        self.calls.append((buttons, steps, until, every))
+        return self.results.pop(0)
+
+
+GAME_OVER_LIVE = {
+    "on_loss": [{"buttons": [], "steps": 5, "until": "x == 0"}],
+    "game_over": [{"buttons": ["Start", "Y"], "steps": 900, "every": 8, "until": "lives == 3"}],
+}
+
+
+def test_game_over_goes_through_the_game_screens_without_a_savestate(tmp_path):
+    game = _game(tmp_path, ["f1.State", "f2.State", "f3.State"], live=GAME_OVER_LIVE)
+    env = PressingEnv(game, [True])
+    assert campaign.restart_after_game_over(env)
+    assert env.calls == [(("Start", "Y"), 900, "lives == 3", 8)]
+    assert not campaign.restart_after_game_over(PressingEnv(game, [False]))
+
+
+def test_the_level_comes_from_the_opponent_on_screen_when_the_game_shuffles_them(tmp_path):
+    levels = [
+        {"name": "Fase 1", "states": ["f1.State"], "when": "lives == 0"},
+        {"name": "Fase 2", "states": ["f2.State"], "when": "lives == 7"},
+    ]
+    game = _game(tmp_path, ["f1.State", "f2.State"], campaign={**CAMPAIGN, "levels": levels})
+    assert campaign.level_on_screen(game, {"x": 0, "lives": 7}, 0) == (1, True)
+    assert campaign.level_on_screen(game, {"x": 0, "lives": 1}, 0) == (0, False)
+    plain = _game(tmp_path / "b", ["f1.State", "f2.State", "f3.State"])
+    assert campaign.level_on_screen(plain, {"x": 0, "lives": 7}, 2) == (2, True)
+
+
+def test_game_over_screens_exclude_the_savestate_way_back_and_taps_need_buttons(tmp_path):
+    with pytest.raises(g.GameError, match="não os dois"):
+        _game(
+            tmp_path,
+            ["f1.State", "f2.State"],
+            live={**GAME_OVER_LIVE, "from_start": True, "game_over_back": 1},
+        )
+    with pytest.raises(g.GameError, match="game_over pede"):
+        _game(tmp_path / "b", ["f1.State"], live={"game_over": GAME_OVER_LIVE["game_over"]})
+    with pytest.raises(g.GameError, match="every"):
+        _game(tmp_path / "c", ["f1.State"], live={"on_loss": [{"buttons": [], "steps": 5, "every": 8}]})
+    with pytest.raises(g.GameError, match="when"):
+        levels = [{"name": "Fase 1", "states": ["f1.State"], "when": "rival == 1"}]
+        _game(tmp_path / "d", ["f1.State"], campaign={**CAMPAIGN, "levels": levels})

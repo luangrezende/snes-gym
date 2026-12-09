@@ -15,8 +15,37 @@ from pathlib import Path
 from snes_gym.bridge.link import BizHawkLink
 from snes_gym.paths import BRIDGE_LUA, data_home
 
-BSNES_CORE = "BizHawk.Emulation.Cores.Nintendo.BSNES.BsnesCore"
+SNES9X_CORE = "BizHawk.Emulation.Cores.Nintendo.SNES9X.Snes9x"
 LIVE_EXE = "EmuHawkLive.exe"
+ABOVE_NORMAL_PRIORITY = 0x00008000
+BELOW_NORMAL_PRIORITY = 0x00004000
+
+
+def _set_priority(priority: int) -> None:
+    if sys.platform != "win32":
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.windll.kernel32
+    kernel.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel.SetPriorityClass.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    kernel.SetPriorityClass(kernel.GetCurrentProcess(), priority)
+
+
+def raise_priority() -> None:
+    """Com o treino ocupando todos os núcleos, a live precisa passar na frente para o vídeo não engasgar."""
+    _set_priority(ABOVE_NORMAL_PRIORITY)
+
+
+def lower_priority() -> None:
+    _set_priority(BELOW_NORMAL_PRIORITY)
+
+
+def priority_flags(*, live: bool, hidden: bool) -> int:
+    if sys.platform != "win32":
+        return 0
+    return ABOVE_NORMAL_PRIORITY if live else BELOW_NORMAL_PRIORITY if hidden else 0
 
 
 def live_executable(emuhawk: Path) -> Path:
@@ -91,11 +120,13 @@ def _kill_with_parent(process: subprocess.Popen[bytes]) -> object | None:
     return job
 
 
-def emuhawk_config(emuhawk: Path, target: Path, right_port: bool = False, sound: bool = False) -> Path | None:
-    """Config do EmuHawk só destas instâncias: sem o aviso de Administrador, sem som (menos na live) e, no 2P, com
-    o controle 2 do BSNES ligado (o BizHawk deixa a porta 2 vazia). LastWrittenFrom igual à versão evita a caixa de
-    config de versão diferente. O EmuHawk grava a velocidade ao sair, então toda instância começa em 100% e o treino
-    pede a dele. Savestates de 1 jogador foram criados com a porta 2 vazia, então o 2P usa outro arquivo."""
+def emuhawk_config(
+    emuhawk: Path, target: Path, right_port: bool = False, sound: bool = False, rewind: bool = False
+) -> Path | None:
+    """Config do EmuHawk só destas instâncias: sem o aviso de Administrador, sem som (menos na live), núcleo SNES
+    fixo no Snes9x (savestate de um núcleo não abre no outro) e, no 2P, com o controle 2 ligado. LastWrittenFrom
+    igual à versão evita a caixa de config de versão diferente. O EmuHawk grava a velocidade ao sair, então toda
+    instância começa em 100% e o treino pede a dele."""
     version = re.search(r"(\d+\.\d+(?:\.\d+)?)$", emuhawk.parent.name)
     if version is None:
         return None
@@ -113,10 +144,16 @@ def emuhawk_config(emuhawk: Path, target: Path, right_port: bool = False, sound:
             "Unthrottled": False,
         }
     )
+    # O rewind do BizHawk guarda o estado do core a cada poucos quadros: custa CPU por quadro e ninguém aqui volta
+    # no tempo (nem pode, contra humano).
+    stored = data.get("Rewind")
+    data["Rewind"] = {**(stored if isinstance(stored, dict) else {}), "Enabled": rewind}
+    preferred = data.get("PreferredCores")
+    data["PreferredCores"] = {**(preferred if isinstance(preferred, dict) else {}), "SNES": "Snes9x"}
     if right_port:
         sync = data.setdefault("CoreSyncSettings", {})
         assert isinstance(sync, dict)
-        sync[BSNES_CORE] = {**sync.get(BSNES_CORE, {}), "RightPort": 1}
+        sync[SNES9X_CORE] = {**sync.get(SNES9X_CORE, {}), "RightPort": 1}
     if json.dumps(data, sort_keys=True) != before:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(json.dumps(data, indent=2), encoding="utf-8")
@@ -220,6 +257,7 @@ class EmuHawkInstance:
                 cwd=self.emuhawk.parent,
                 stdout=log,
                 stderr=subprocess.STDOUT,
+                creationflags=priority_flags(live=self.sound and not self.two_player, hidden=self.hidden),
             )
         self.job = _kill_with_parent(self.process)
         try:

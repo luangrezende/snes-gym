@@ -77,36 +77,58 @@ def _check(node: ast.AST, source: str, names: set[str]) -> None:
             raise ExpressionError(f"'{source}': {type(node).__name__} não é permitido")
 
 
-def _run(node: ast.AST, values: Mapping[str, float]) -> Any:
+Evaluator = Callable[[Mapping[str, float]], Any]
+
+
+def _build(node: ast.AST) -> Evaluator:
+    # Montada uma vez: percorrer a AST a cada passo segurava o GIL do treino mais que o resto do ambiente.
     match node:
         case ast.Constant(value=v):
-            return v
+            return lambda _values: v
         case ast.Name(id=name):
-            if name not in values:
-                raise ExpressionError(f"sinal sem valor: {name}")
-            return values[name]
+
+            def read(values: Mapping[str, float]) -> Any:
+                try:
+                    return values[name]
+                except KeyError:
+                    raise ExpressionError(f"sinal sem valor: {name}") from None
+
+            return read
         case ast.BinOp(left=a, op=op, right=b):
-            return _BINARY[type(op)](_run(a, values), _run(b, values))
+            fn, left, right = _BINARY[type(op)], _build(a), _build(b)
+            return lambda values: fn(left(values), right(values))
         case ast.UnaryOp(op=op, operand=a):
-            return _UNARY[type(op)](_run(a, values))
+            fn, inner = _UNARY[type(op)], _build(a)
+            return lambda values: fn(inner(values))
         case ast.BoolOp(op=ast.And(), values=items):
-            return all(_run(v, values) for v in items)
+            parts = tuple(_build(v) for v in items)
+            return lambda values: all(p(values) for p in parts)
         case ast.BoolOp(values=items):
-            return any(_run(v, values) for v in items)
+            parts = tuple(_build(v) for v in items)
+            return lambda values: any(p(values) for p in parts)
         case ast.Compare(left=a, ops=ops, comparators=rest):
-            left = _run(a, values)
-            for op, item in zip(ops, rest, strict=True):
-                right = _run(item, values)
-                if not _COMPARE[type(op)](left, right):
-                    return False
-                left = right
-            return True
+            first = _build(a)
+            chain = tuple((_COMPARE[type(op)], _build(item)) for op, item in zip(ops, rest, strict=True))
+
+            def compare(values: Mapping[str, float]) -> bool:
+                left = first(values)
+                for fn, item in chain:
+                    right = item(values)
+                    if not fn(left, right):
+                        return False
+                    left = right
+                return True
+
+            return compare
         case ast.Tuple(elts=items) | ast.List(elts=items):
-            return tuple(_run(v, values) for v in items)
+            parts = tuple(_build(v) for v in items)
+            return lambda values: tuple(p(values) for p in parts)
         case ast.IfExp(test=t, body=a, orelse=b):
-            return _run(a, values) if _run(t, values) else _run(b, values)
+            test, yes, no = _build(t), _build(a), _build(b)
+            return lambda values: yes(values) if test(values) else no(values)
         case ast.Call(func=ast.Name(id=fn), args=args):
-            return _FUNCTIONS[fn](*(_run(v, values) for v in args))
+            call, parts = _FUNCTIONS[fn], tuple(_build(v) for v in args)
+            return lambda values: call(*(p(values) for p in parts))
     raise ExpressionError(f"nó inesperado: {type(node).__name__}")
 
 
@@ -122,7 +144,7 @@ class Expr:
         names: set[str] = set()
         _check(tree.body, self.source, names)
         self.names = frozenset(names)
-        self._body = tree.body
+        self._eval = _build(tree.body)
 
     def check_names(self, known: set[str]) -> None:
         missing = sorted(self.names - known)
@@ -131,7 +153,7 @@ class Expr:
 
     def __call__(self, values: Mapping[str, float]) -> float:
         try:
-            return float(_run(self._body, values))
+            return float(self._eval(values))
         except ZeroDivisionError:
             return 0.0
         except TypeError as exc:

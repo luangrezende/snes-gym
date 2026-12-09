@@ -10,7 +10,10 @@ from dataclasses import dataclass
 
 from snes_gym.game import SNES_BUTTONS
 
-PROTOCOL_VERSION = 2
+PROTOCOL_VERSION = 3
+# A ponte 2 não tem RUN: o link cai para STEP + READ.
+ACCEPTED_PROTOCOLS = (2, 3)
+MAX_SEGMENTS = 16
 MAX_MESSAGE_BYTES = 1 << 20
 
 
@@ -87,6 +90,29 @@ def step_command(request_id: int, mask: int, repeat: int, shot: bool) -> str:
     return f"STEP {request_id} {mask} {repeat} {int(shot)}"
 
 
+@dataclass(frozen=True, slots=True)
+class RunReply:
+    request_id: int
+    emu_frame: int
+    lagged: bool
+    shot_bytes: int
+    values: tuple[float, ...]
+
+
+def run_command(
+    request_id: int, segments: list[tuple[int, int]], fields: list[tuple[str, int, str]], shot: bool
+) -> str:
+    """Trechos (máscara, quadros) em sequência, depois a RAM e a tela do quadro final, numa ida só."""
+    if not 1 <= len(segments) <= MAX_SEGMENTS:
+        raise ProtocolError(f"RUN aceita de 1 a {MAX_SEGMENTS} trechos")
+    if any(not 1 <= repeat <= 16 for _, repeat in segments):
+        raise ProtocolError("repeat deve ficar entre 1 e 16")
+    parts = [f"RUN {request_id} {int(shot)} {len(segments)}"]
+    parts += [f"{mask} {repeat}" for mask, repeat in segments]
+    parts += [f"{d}:{a}:{k}" for d, a, k in fields]
+    return " ".join(parts)
+
+
 def read_command(request_id: int, fields: list[tuple[str, int, str]]) -> str:
     return f"READ {request_id} " + " ".join(f"{d}:{a}:{k}" for d, a, k in fields)
 
@@ -96,13 +122,13 @@ def parse_hello(message: str) -> Hello:
     if len(parts) != 6 or parts[0] != "HELLO":
         raise ProtocolError(f"handshake inesperado: {message[:80]!r}")
     proto, player, emu_frame = int(parts[1]), int(parts[2]), int(parts[5])
-    if proto != PROTOCOL_VERSION:
-        raise ProtocolError(f"versão do protocolo Lua {proto} != {PROTOCOL_VERSION}")
+    if proto not in ACCEPTED_PROTOCOLS:
+        raise ProtocolError(f"versão do protocolo Lua {proto} fora de {ACCEPTED_PROTOCOLS}")
     return Hello(proto, player, parts[3], parts[4], emu_frame)
 
 
-def parse_reply(message: str, expected_id: int) -> StepReply | str:
-    """StepReply para OK, o texto para VAL; ERR vira ProtocolError."""
+def parse_reply(message: str, expected_id: int) -> StepReply | RunReply | str:
+    """StepReply para OK, RunReply para RUN, o texto para VAL; ERR vira ProtocolError."""
     parts = message.split(" ")
     kind = parts[0]
     if kind == "ERR":
@@ -122,6 +148,15 @@ def parse_reply(message: str, expected_id: int) -> StepReply | str:
         except ValueError as exc:
             raise ProtocolError("OK: campo não numérico") from exc
         return StepReply(rid, emu_frame, bool(lagged), shot)
+    if kind == "RUN":
+        if len(parts) < 5:
+            raise ProtocolError(f"RUN: esperava ao menos 5 campos, veio {len(parts)}")
+        try:
+            emu_frame, lagged, shot = (int(x) for x in parts[2:5])
+            values = tuple(float(x) for x in parts[5:])
+        except ValueError as exc:
+            raise ProtocolError("RUN: campo não numérico") from exc
+        return RunReply(rid, emu_frame, bool(lagged), shot, values)
     if kind == "VAL":
         return " ".join(parts[2:])
     raise ProtocolError(f"tipo de resposta desconhecido: {kind}")

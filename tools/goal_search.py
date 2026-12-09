@@ -22,6 +22,11 @@ from snes_gym.game import load_game
 from snes_gym.session import instance
 
 
+def with_previous(values: dict[str, float], previous: dict[str, float]) -> dict[str, float]:
+    """Sinais com os nomes `<sinal>_prev` da leitura anterior, como nas regras de fim do game.json."""
+    return {**values, **{f"{k}_prev": v for k, v in previous.items()}}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("game")
@@ -55,15 +60,18 @@ def main() -> None:
             best: dict[str, float] | None = None
             for _ in range(args.tries):
                 link.load_state(history[-1])
+                previous = reader.read(link)
                 values: dict[str, float] = {}
                 alive = True
                 for _ in range(4):
                     link.step(rng.choice(actions), rng.choice([4, 8, 12, 16]))
-                    values = reader.read(link)
-                    if goal(values):
-                        break
+                    now = reader.read(link)
+                    values, previous = with_previous(now, previous), now
+                    # No quadro em que as duas valem (duplo nocaute), o jogo dá a derrota.
                     if fail(values):
                         alive = False
+                        break
+                    if goal(values):
                         break
                 if not alive:
                     continue
@@ -79,7 +87,7 @@ def main() -> None:
             history.append(f"{work}/h{len(history)}.State")
             link.save_state(history[-1])
             if round_ % 10 == 0 or goal(best):
-                print(round_, {k: int(v) for k, v in best.items()}, flush=True)
+                print(round_, {k: int(v) for k, v in best.items() if not k.endswith("_prev")}, flush=True)
             if goal(best):
                 if args.save:
                     link.save_state(args.save)

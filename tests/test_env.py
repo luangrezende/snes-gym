@@ -69,6 +69,38 @@ def test_actions_press_the_real_buttons_and_pay_progress(tmp_path):
     assert not terminated and not truncated
 
 
+_FIREBALL = {
+    "name": "hadouken",
+    "buttons": ["Down", "Right", "Y"],
+    "sequence": [
+        {"buttons": ["Down"], "frames": 2},
+        {"buttons": ["Down", "Right"], "frames": 2},
+        {"buttons": ["Right", "Y"], "frames": 3},
+    ],
+}
+
+
+def test_sequence_action_sends_each_input_for_its_own_frames(tmp_path):
+    link = FakeLink()
+    game = _game(tmp_path, action_repeat=4, actions=[{"name": "nada", "buttons": []}, _FIREBALL])
+    env = GameEnv(link, game)
+    env.reset(seed=0)
+    _, _, _, _, info = env.step(1)
+    assert link.pressed == [["Down"], ["Down", "Right"], ["Right", "Y"]]
+    assert link.frame == 7
+    assert info["signals"]["x"] == 10.0
+
+
+def test_live_sees_every_frame_of_a_sequence_action(tmp_path):
+    game = _game(tmp_path, action_repeat=4, actions=[{"name": "nada", "buttons": []}, _FIREBALL])
+    env = GameEnv(FakeLink(), game)
+    shown = []
+    env.on_frame = lambda frame: shown.append(frame.emu_frame)
+    env.reset(seed=0)
+    env.step(1)
+    assert shown == [1, 2, 3, 4, 5, 6, 7]
+
+
 class WallLink(FakeLink):
     """Parede em x 8: segurar Right encosta e para."""
 
@@ -227,3 +259,63 @@ def test_persona_lights_its_plane_and_weighs_its_rewards_only_in_its_own_attempt
     obs, _ = env.reset(seed=0)
     assert obs[frames].min() == 255 and not obs[frames + 1].any()
     assert env.step(1)[1] > plain
+
+
+def test_press_until_lets_go_as_soon_as_the_ram_says_so(tmp_path):
+    link = FakeLink()
+    env = GameEnv(link, _game(tmp_path))
+    env.reset(seed=0)
+    assert env.press(("Right",), 100, "x >= 40")
+    assert 40 <= link.x < 40 + 2 * env.game.action_repeat
+    assert not env.press((), 5, "x >= 1000")
+    assert env.press(("Right",), 3)
+
+
+def test_press_every_taps_the_buttons_instead_of_holding_them(tmp_path):
+    link = FakeLink()
+    env = GameEnv(link, _game(tmp_path))
+    env.reset(seed=0)
+    start = link.x
+    assert env.press(("Right",), 10, every=5)
+    assert link.x - start == 2 * env.game.action_repeat * 2
+
+
+class RunLink(FakeLink):
+    """Ponte 3: a ação inteira e a RAM num pedido."""
+
+    def __init__(self):
+        super().__init__()
+        self.runs = 0
+
+    def run(self, segments, fields):
+        self.runs += 1
+        for buttons, repeat in segments:
+            frame = FakeLink.step(self, buttons, repeat)
+        return frame, self.read_memory(fields)
+
+    def step(self, buttons, repeat=1):
+        raise AssertionError("com run, o passo não usa step")
+
+
+def test_one_request_per_action_gives_the_same_episode_as_step_and_read(tmp_path):
+    game = _game(tmp_path)
+    legacy, single = GameEnv(FakeLink(), game, max_steps=50), GameEnv(RunLink(), game, max_steps=50)
+    legacy.reset(seed=0)
+    single.reset(seed=0)
+    for action in [1, 1, 0, 1, 1]:
+        a, b = legacy.step(action), single.step(action)
+        assert np.array_equal(a[0], b[0]) and a[1:4] == b[1:4]
+        assert a[4]["signals"] == b[4]["signals"] and a[4]["emu_frame"] == b[4]["emu_frame"]
+    assert single.link.runs == 5
+
+
+def test_whoever_needs_every_frame_keeps_the_frame_by_frame_path(tmp_path):
+    class Both(RunLink):
+        step = FakeLink.step
+
+    env = GameEnv(Both(), _game(tmp_path), max_steps=50)
+    shown = []
+    env.on_frame = lambda frame: shown.append(frame.emu_frame)
+    env.reset(seed=0)
+    env.step(1)
+    assert env.link.runs == 0 and len(shown) == env.game.action_repeat

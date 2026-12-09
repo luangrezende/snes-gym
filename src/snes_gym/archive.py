@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from snes_gym.game import GameDefinition, write_json_atomic
+from snes_gym.statefiles import stored
 
 FOLDER = "celulas"
 INDEX = "celulas.json"
@@ -47,11 +48,11 @@ class CellArchive:
         self._starts: dict[str, dict[str, float]] = {}
         self._saved_at = 0.0
         try:
-            raw = json.loads((folder / INDEX).read_text(encoding="utf-8"))
+            raw = json.loads(stored(folder / INDEX).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             raw = {}
         for key, cell in (raw.get("cells") or {}).items():
-            states = [s for s in cell.get("states", []) if (folder.parent / s["name"]).is_file()]
+            states = [s for s in cell.get("states", []) if stored(folder.parent / s["name"]).is_file()]
             self._cells[key] = {**cell, "states": states}
             for s in states:
                 self._starts[s["name"]] = {"level": cell["level"], "at": s["at"], "up": s["up"]}
@@ -88,8 +89,8 @@ class CellArchive:
             found = self._cells.setdefault(
                 key, {"level": level, "at": at, "seen": 1, "chosen": 0, "states": []}
             )
-            if len(found["states"]) >= variants or not staged.is_file():
-                staged.unlink(missing_ok=True)
+            if len(found["states"]) >= variants or not stored(staged).is_file():
+                stored(staged).unlink(missing_ok=True)
                 return None
             taken = {s["name"] for s in found["states"]}
             name = next(
@@ -99,7 +100,7 @@ class CellArchive:
                 )
                 if n not in taken
             )
-            os.replace(staged, self.folder.parent / name)
+            os.replace(stored(staged), stored(self.folder.parent / name))
             found["states"].append({"name": name, "at": round(at, 1), "up": round(up, 1)})
             self._starts[name] = {"level": level, "at": round(at, 1), "up": round(up, 1)}
         self._save(force=True)
@@ -133,7 +134,7 @@ class CellArchive:
             with self._lock:
                 self._saved_at = now
                 payload = {"cells": {k: {**c, "states": list(c["states"])} for k, c in self._cells.items()}}
-            write_json_atomic(self.folder / INDEX, payload)
+            write_json_atomic(stored(self.folder / INDEX), payload)
 
 
 def _key(level: int, cell: tuple[int, ...]) -> str:

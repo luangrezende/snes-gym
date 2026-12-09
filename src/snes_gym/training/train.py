@@ -34,12 +34,15 @@ class TrainConfig:
     resume: str = ""
     tag: str = ""
     auto_promote: bool = True
+    backend: str = ""
+    vec: str = "threads"
 
 
 def resume_overrides(cfg: TrainConfig) -> dict[str, Any]:
-    """Taxa, teto de KL, exploração, passos e lote por atualização valem para este treino, não os gravados no modelo
-    continuado."""
+    """Taxa, teto de KL, exploração, desconto, passos e lote por atualização valem para este treino, não os gravados
+    no modelo continuado."""
     return {
+        "gamma": cfg.gamma,
         "n_steps": cfg.n_steps,
         "batch_size": cfg.batch_size,
         "learning_rate": cfg.learning_rate,
@@ -86,17 +89,17 @@ def _model(env: Any, cfg: TrainConfig, game: GameDefinition) -> Any:
 
 
 def train(game: GameDefinition, cfg: TrainConfig) -> dict[str, Any]:
-    from stable_baselines3.common.callbacks import CallbackList, CheckpointCallback
     from stable_baselines3.common.monitor import Monitor
 
-    from snes_gym import campaign
+    from snes_gym import campaign, statefiles
     from snes_gym.reward import SHARED_CELLS, novelty_path
-    from snes_gym.session import open_env
-    from snes_gym.training import rival
-    from snes_gym.training.judge import CheckpointJudge
-    from snes_gym.training.telemetry import TelemetryCallback, locked_log, write_meta
+    from snes_gym.session import open_env, snes9x_blockers
+    from snes_gym.training.telemetry import locked_log
     from snes_gym.training.vec import ThreadedVecEnv
 
+    statefiles.use(cfg.backend)
+    if statefiles.backend() == "snes9x" and (blockers := snes9x_blockers(game)):
+        raise GameError(f"{game.name} ainda não treina no Snes9x direto: " + "; ".join(blockers))
     tag = cfg.tag or now_tag()
     run_dir = runs_dir() / f"{game.id}-{tag}"
     if not cfg.resume and (run_dir / "meta.json").exists():
@@ -107,10 +110,27 @@ def train(game: GameDefinition, cfg: TrainConfig) -> dict[str, Any]:
     assert game.path is not None
     campaign_log = locked_log(run_dir / "campaign.jsonl")
     SHARED_CELLS.load(novelty_path(game))
+    emulator_log = locked_log(run_dir / "emulators.jsonl")
+    if cfg.vec == "processes":
+        return _train_with(
+            game,
+            cfg,
+            tag,
+            run_dir,
+            campaign_log,
+            *_process_envs(game, cfg, run_dir, campaign_log, emulator_log),
+        )
     opened = []
     try:
         for i in range(max(cfg.envs, 1)):
-            opened.append(open_env(game, run_dir / ("emuhawk" if i == 0 else f"emuhawk-{i}"), hidden=True))
+            opened.append(
+                open_env(
+                    game,
+                    run_dir / ("emuhawk" if i == 0 else f"emuhawk-{i}"),
+                    hidden=True,
+                    backend=cfg.backend,
+                )
+            )
             opened[-1][1].watch_definition(game.path)
             if game.campaign.levels:
                 opened[-1][1].pool_fn = campaign.RoleStarts(game, i)
@@ -120,7 +140,87 @@ def train(game: GameDefinition, cfg: TrainConfig) -> dict[str, Any]:
         for inst, _ in opened:
             inst.stop()
         raise
-    env = opened[0][1]
+    monitors = [
+        Monitor(e, str(run_dir / ("monitor" if i == 0 else f"monitor-{i}")), info_keywords=("progress",))
+        for i, (_, e) in enumerate(opened)
+    ]
+
+    def recover(i: int, error: str) -> None:
+        inst, env_i = opened[i]
+        inst.stop()
+        env_i.link = inst.start()
+        env_i.link.set_speed(game.speed_percent)
+        emulator_log({"event": "restart", "env": i, "error": error, "start": env_i.start_state})
+
+    vec = ThreadedVecEnv([lambda m=m: m for m in monitors], recover=recover)
+
+    def close() -> None:
+        vec.close()
+        for inst, _ in opened:
+            inst.stop()
+
+    return _train_with(
+        game,
+        cfg,
+        tag,
+        run_dir,
+        campaign_log,
+        vec,
+        [e for _, e in opened],
+        lambda: sum(len(m.get_episode_rewards()) for m in monitors),
+        close,
+    )
+
+
+def _process_envs(
+    game: GameDefinition, cfg: TrainConfig, run_dir: Path, campaign_log: Any, emulator_log: Any
+) -> tuple[Any, list[Any], Any, Any]:
+    from snes_gym import statefiles
+    from snes_gym.training.envworker import WorkerSpec
+    from snes_gym.training.procvec import ProcessVecEnv
+
+    if statefiles.backend() != "snes9x":
+        raise GameError("--vec processes só com --backend snes9x (o núcleo roda dentro de cada processo)")
+    if any(t.shared and t.enabled for t in game.rewards):
+        raise GameError("--vec processes não divide células de novidade entre processos: use --vec threads")
+    assert game.path is not None
+    specs = [
+        WorkerSpec(
+            game.path,
+            run_dir / ("emuhawk" if i == 0 else f"emuhawk-{i}"),
+            run_dir / ("monitor.monitor.csv" if i == 0 else f"monitor-{i}.monitor.csv"),
+            i,
+        )
+        for i in range(max(cfg.envs, 1))
+    ]
+    vec = ProcessVecEnv(
+        specs,
+        game,
+        on_events=campaign_log,
+        on_restart=lambda i, error: emulator_log({"event": "restart", "env": i, "error": error}),
+    )
+    return vec, vec.views, lambda: vec.episodes, vec.close
+
+
+def _train_with(
+    game: GameDefinition,
+    cfg: TrainConfig,
+    tag: str,
+    run_dir: Path,
+    campaign_log: Any,
+    vec: Any,
+    envs: list[Any],
+    episodes: Any,
+    close: Any,
+) -> dict[str, Any]:
+    from stable_baselines3.common.callbacks import CallbackList, CheckpointCallback
+
+    from snes_gym.reward import SHARED_CELLS
+    from snes_gym.training import rival
+    from snes_gym.training.judge import CheckpointJudge
+    from snes_gym.training.telemetry import TelemetryCallback, write_meta
+
+    env = envs[0]
     write_meta(
         run_dir,
         game,
@@ -131,26 +231,10 @@ def train(game: GameDefinition, cfg: TrainConfig) -> dict[str, Any]:
             "config": asdict(cfg),
         },
     )
-    monitors = [
-        Monitor(e, str(run_dir / ("monitor" if i == 0 else f"monitor-{i}")), info_keywords=("progress",))
-        for i, (_, e) in enumerate(opened)
-    ]
-    emulator_log = locked_log(run_dir / "emulators.jsonl")
-
-    def recover(i: int, error: str) -> None:
-        inst, env_i = opened[i]
-        inst.stop()
-        env_i.link = inst.start()
-        env_i.link.set_speed(game.speed_percent)
-        emulator_log({"event": "restart", "env": i, "error": error, "start": env_i.start_state})
-
-    vec = ThreadedVecEnv([lambda m=m: m for m in monitors], recover=recover)
     model = _model(vec, cfg, game)
     if cfg.resume and getattr(model, "widened_from", None):
         campaign_log({"event": "actions_widened", "from": model.widened_from, "to": len(game.actions)})
-    telemetry = TelemetryCallback(
-        run_dir, env, envs=[e for _, e in opened], deadline=time.monotonic() + cfg.minutes * 60
-    )
+    telemetry = TelemetryCallback(run_dir, env, envs=envs, deadline=time.monotonic() + cfg.minutes * 60)
     checkpoints = CheckpointCallback(
         save_freq=max(cfg.checkpoint_every // vec.num_envs, 1),
         save_path=str(run_dir / "checkpoints"),
@@ -185,7 +269,7 @@ def train(game: GameDefinition, cfg: TrainConfig) -> dict[str, Any]:
             "minutes": round(elapsed / 60, 1),
             "steps_per_s": round(trained / max(elapsed, 1e-9), 1),
             "envs": vec.num_envs,
-            "episodes": sum(len(m.get_episode_rewards()) for m in monitors),
+            "episodes": episodes(),
             "stopped_by_user": (run_dir / "stop").exists(),
             "error": failure,
             "emulator_restarts": vec.restarts,
@@ -194,9 +278,7 @@ def train(game: GameDefinition, cfg: TrainConfig) -> dict[str, Any]:
             "device": str(model.device),
         }
         write_json_atomic(run_dir / "report.json", report)
-        vec.close()
-        for inst, _ in opened:
-            inst.stop()
+        close()
     if cfg.auto_promote:
         report |= rival.promote_run(game, run_dir)
         write_json_atomic(run_dir / "report.json", report)

@@ -2,7 +2,7 @@
 -- Só controla a porta do jogador da IA; as outras ficam com quem as estiver usando.
 -- Se o Python não responder dentro do timeout, o frame anda com o controle da IA neutro: nunca repete a última ação.
 
-local PROTO = 2
+local PROTO = 3
 -- Mesma ordem de SNES_BUTTONS em game.py: o bit i da máscara é o botão i.
 local BUTTONS = { "Up", "Down", "Left", "Right", "B", "A", "Y", "X", "L", "R", "Select", "Start" }
 
@@ -81,19 +81,68 @@ function handlers.SAVE(id, args)
   send("VAL " .. id .. " ok")
 end
 
+-- domínio:endereço:tipo por campo, a partir de args[first]; nil e o campo ruim se algum não vale.
+local function parse_fields(args, first)
+  local fields = {}
+  for i = first, #args do
+    local domain, addr, kind = string.match(args[i], "^([^:]+):(%d+):(%w+)$")
+    local reader = READERS[kind or ""]
+    if not (reader and addr) then return nil, args[i] end
+    fields[#fields + 1] = { reader, tonumber(addr), domain }
+  end
+  return fields
+end
+
+local function read_fields(fields)
+  local out = {}
+  for i, f in ipairs(fields) do out[i] = tostring(f[1](f[2], f[3])) end
+  return out
+end
+
 -- Somente leitura: domínio:endereço:tipo por campo, um valor por campo na resposta.
 function handlers.READ(id, args)
-  local out = {}
-  for i, spec in ipairs(args) do
-    local domain, addr, kind = string.match(spec, "^([^:]+):(%d+):(%w+)$")
-    local reader = READERS[kind or ""]
-    if not (reader and addr) then
-      send("ERR " .. id .. " READ inválido: " .. spec)
+  local fields, bad = parse_fields(args, 1)
+  if not fields then
+    send("ERR " .. id .. " READ inválido: " .. bad)
+    return
+  end
+  send("VAL " .. id .. " " .. table.concat(read_fields(fields), " "))
+end
+
+-- Passo inteiro num pedido: trechos (máscara, quadros), depois a RAM e a tela do mesmo quadro final.
+-- Tudo é conferido antes do primeiro quadro: pedido inválido não anda o jogo.
+function handlers.RUN(id, args)
+  local want, n = tonumber(args[1]), tonumber(args[2])
+  if not (want and n) or n < 1 or n > 16 or #args < 2 + 2 * n then
+    send("ERR " .. id .. " RUN inválido")
+    return
+  end
+  local segments = {}
+  for k = 1, n do
+    local mask, rep = tonumber(args[1 + 2 * k]), tonumber(args[2 + 2 * k])
+    if not (mask and rep) or rep < 1 or rep > 16 then
+      send("ERR " .. id .. " RUN trecho inválido")
       return
     end
-    out[i] = tostring(reader(tonumber(addr), domain))
+    segments[k] = { mask, rep }
   end
-  send("VAL " .. id .. " " .. table.concat(out, " "))
+  local fields, bad = parse_fields(args, 3 + 2 * n)
+  if not fields then
+    send("ERR " .. id .. " RUN campo inválido: " .. bad)
+    return
+  end
+  for _, seg in ipairs(segments) do
+    for _ = 1, seg[2] do
+      apply(seg[1])
+      emu.frameadvance()
+    end
+  end
+  local values = read_fields(fields)
+  local bytes = 0
+  if want == 1 then bytes = comm.mmfScreenshot() end
+  local head = string.format("RUN %d %d %d %d", id, emu.framecount(), lagged(), bytes)
+  if #values > 0 then head = head .. " " .. table.concat(values, " ") end
+  send(head)
 end
 
 -- Somente leitura, em hex: é o que a busca de endereços usa; nunca entra na decisão da IA.
@@ -109,9 +158,17 @@ function handlers.DUMP(id, args)
   send("VAL " .. id .. " " .. table.concat(out))
 end
 
+-- client.speedmode passa pelo clique do menu: com Ctrl apertado no PC naquele instante, o BizHawk grava a velocidade
+-- alternativa e a normal fica em 100%. O limitador relê SpeedPercent do config a cada quadro.
 function handlers.SPEED(id, args)
-  client.speedmode(tonumber(args[1]) or 100)
-  send("VAL " .. id .. " ok")
+  local percent = math.tointeger(tonumber(args[1]))
+  if not percent or percent < 1 or percent > 6400 then
+    send("ERR " .. id .. " SPEED inválido")
+    return
+  end
+  local config = client.getconfig()
+  config.SpeedPercent = percent
+  send("VAL " .. id .. " " .. string.format("%d", config.SpeedPercent))
 end
 
 function handlers.QUIT(id)

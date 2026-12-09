@@ -42,6 +42,7 @@ def cmd_train(args: argparse.Namespace) -> int:
         n_steps=args.n_steps,
         batch_size=args.batch_size,
         learning_rate=args.learning_rate,
+        gamma=args.gamma,
         target_kl=args.target_kl,
         ent_coef=args.ent_coef,
         seed=args.seed,
@@ -49,6 +50,8 @@ def cmd_train(args: argparse.Namespace) -> int:
         resume=resume or "",
         tag=args.tag,
         auto_promote=args.auto_promote,
+        backend=args.backend,
+        vec=args.vec,
     )
     emit(train(game, cfg), args.json)
     return EXIT_OK
@@ -131,6 +134,12 @@ def register(sub: Any) -> None:
     tr.add_argument("--n-steps", type=int, default=1024)
     tr.add_argument("--batch-size", type=int, default=128, help="amostras por passo de gradiente do PPO")
     tr.add_argument("--learning-rate", type=float, default=1e-4)
+    tr.add_argument(
+        "--gamma",
+        type=float,
+        default=0.99,
+        help="desconto do futuro; maior enxerga prêmios mais distantes (round, luta)",
+    )
     tr.add_argument("--target-kl", type=float, default=0.02)
     tr.add_argument("--ent-coef", type=float, default=0.01, help="peso da exploração (entropia) no PPO")
     tr.add_argument("--seed", type=int, default=0)
@@ -138,6 +147,18 @@ def register(sub: Any) -> None:
     tr.add_argument("--resume", default="", help="model.zip ou 'champion'")
     tr.add_argument("--tag", default="")
     tr.add_argument("--no-auto-promote", dest="auto_promote", action="store_false")
+    tr.add_argument(
+        "--backend",
+        choices=("emuhawk", "snes9x"),
+        default="",
+        help="emulador do treino; snes9x é o núcleo direto, sem janela (padrão: SNES_GYM_BACKEND ou emuhawk)",
+    )
+    tr.add_argument(
+        "--vec",
+        choices=("threads", "processes"),
+        default="threads",
+        help="processes: cada ambiente com o núcleo num processo próprio, sem fila no GIL (só --backend snes9x)",
+    )
     tr.set_defaults(func=cmd_train)
 
     for name, func, help_text in (

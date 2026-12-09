@@ -40,6 +40,7 @@ def instance_dir(prefix: str) -> Path:
 @dataclass(slots=True)
 class Settings:
     emuhawk_path: str = ""
+    snes9x_core_path: str = ""
 
     @classmethod
     def load(cls) -> Settings:
@@ -54,6 +55,10 @@ class Settings:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(asdict(self), indent=2), encoding="utf-8")
         return path
+
+    def snes9x_core(self) -> Path | None:
+        path = Path(self.snes9x_core_path) if self.snes9x_core_path else None
+        return path if path is not None and path.is_file() else None
 
     def emuhawk(self) -> Path | None:
         return Path(self.emuhawk_path) if self.emuhawk_path and Path(self.emuhawk_path).is_file() else None

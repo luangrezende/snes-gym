@@ -70,6 +70,7 @@ def learning_view(game: GameDefinition) -> dict[str, Any]:
         "versions": versions[-10:],
         "training": rival.training_summary(game),
         "curve": rival.learning_curve(game),
+        "tournament": rival.tournament(game) if game.campaign.levels else None,
         "time": {"seconds": round(rival.training_seconds(game)), "at": time.time()},
         "lengths": {str(at): round(length) for at, length in level_lengths(game).items()},
     }
@@ -96,6 +97,42 @@ class Run:
     def second_at(self, progress: float) -> float | None:
         i = bisect.bisect_left(self.reach, progress)
         return self.seconds[i] if i < len(self.reach) else None
+
+
+class Tally:
+    """Placar da live desde `since` (epoch): vitórias, derrotas, a sequência atual e o adversário que mais a
+    derrotou. Luta que acaba por tempo não conta."""
+
+    def __init__(self, since: float) -> None:
+        self.since = since
+        self.wins = self.losses = 0
+        self.streak: tuple[str, int] = ("", 0)
+        self.beaten_by: dict[str, int] = {}
+
+    def add(self, outcome: str, level: str, t: float) -> None:
+        if t < self.since or outcome not in ("finished", "failed"):
+            return
+        won = outcome == "finished"
+        self.wins += won
+        self.losses += not won
+        kind = "win" if won else "loss"
+        self.streak = (kind, self.streak[1] + 1 if self.streak[0] == kind else 1)
+        if not won and level:
+            self.beaten_by[level] = self.beaten_by.get(level, 0) + 1
+
+    def view(self) -> dict[str, Any]:
+        hardest = max(self.beaten_by.items(), key=lambda kv: kv[1], default=None)
+        return {
+            "wins": self.wins,
+            "losses": self.losses,
+            "streak": {"kind": self.streak[0], "count": self.streak[1]},
+            "hardest": {"name": hardest[0], "losses": hardest[1]} if hardest else None,
+        }
+
+
+def day_start(now: float | None = None) -> float:
+    local = time.localtime(time.time() if now is None else now)
+    return time.mktime((local.tm_year, local.tm_mon, local.tm_mday, 0, 0, 0, 0, 0, -1))
 
 
 def episode_rows(path: Path) -> Iterator[dict[str, Any]]:
@@ -126,6 +163,29 @@ def reward_rows(
         }
         for t in terms
     ]
+
+
+class FightPoints:
+    """Pontos ganhos e perdidos na luta, somados a cada passo: termo que paga e cobra não se anula na conta."""
+
+    def __init__(self) -> None:
+        self.gained = 0.0
+        self.lost = 0.0
+
+    def add(self, step_terms: dict[str, float]) -> None:
+        for amount in step_terms.values():
+            if amount > 0:
+                self.gained += amount
+            else:
+                self.lost += amount
+
+    def view(self) -> dict[str, float]:
+        return {"gained": round(self.gained, 2), "lost": round(self.lost, 2)}
+
+
+def effect_weight(term: RewardTerm) -> float:
+    """Peso com o sinal do que ele faz: num delta que só conta a perda, peso positivo tira pontos."""
+    return -term.weight if term.kind == "delta" and term.clip == "loss" else term.weight
 
 
 def term_changes(
@@ -165,6 +225,7 @@ class LiveBoard:
         self._run: Run | None = None
         self._record_runs: dict[int, Run] = {}
         self._won = 0
+        self._tally = Tally(day_start())
         self._terms: dict[str, tuple[str, float, bool]] | None = None
         self._changes = 0
         self.on_change: Callable[[list[dict[str, Any]]], None] | None = None
@@ -187,11 +248,15 @@ class LiveBoard:
             "value": 0.0,
             "rewards": reward_rows(game.rewards, {}, {}),
             "episode_reward": 0.0,
+            "episode_gained": 0.0,
+            "episode_lost": 0.0,
             "outcomes": [],
             "deaths": [],
             "level_deaths": 0,
             "ghost": None,
             "won": 0,
+            "tally": self._tally.view(),
+            "moves": None,
             "change": None,
             "learning": {
                 "versions": [],
@@ -229,6 +294,13 @@ class LiveBoard:
     def set_goal(self, text: str) -> None:
         self._publish({"goal": parse_goal(text)})
 
+    def set_specials(self, specials: list[dict[str, Any]]) -> None:
+        self._publish({"specials": specials})
+
+    def set_moves(self, moves: dict[str, Any] | None) -> None:
+        """Golpes e combos que a IA da live já fez (`live.moves.MoveLog`); None no jogo sem golpes definidos."""
+        self._publish({"moves": moves})
+
     def set_learning(self, learning: dict[str, Any]) -> None:
         self._publish({"learning": learning})
 
@@ -238,6 +310,7 @@ class LiveBoard:
         frame_png: str,
         net_png: str = "",
         attention_png: str = "",
+        network: dict[str, Any] | None = None,
         decision: dict[str, Any],
         rewards: list[RewardTerm],
     ) -> None:
@@ -267,6 +340,7 @@ class LiveBoard:
                 "frame": frame_png,
                 "net": net_png,
                 "attention": attention_png,
+                "network": network or {},
                 "episode": decision.get("episode", 0),
                 "step": decision.get("step", 0),
                 "progress": progress,
@@ -278,12 +352,14 @@ class LiveBoard:
                 "value": decision.get("value", 0.0),
                 "rewards": reward_rows(rewards, decision.get("reward_terms", {}), episode_terms),
                 "episode_reward": round(sum(episode_terms.values()), 2),
+                "episode_gained": decision.get("gained", 0.0),
+                "episode_lost": decision.get("lost", 0.0),
             }
         )
 
     def _watch_terms(self, rewards: list[RewardTerm]) -> None:
         now = {
-            t.id: (t.label or t.id, t.weight, t.enabled, repr(replace(t, weight=0.0, enabled=True)))
+            t.id: (t.label or t.id, effect_weight(t), t.enabled, repr(replace(t, weight=0.0, enabled=True)))
             for t in rewards
         }
         if self._terms is not None and now != self._terms:
@@ -308,20 +384,36 @@ class LiveBoard:
         self._death_count[level] = self._death_count.get(level, 0) + 1
 
     def seed_deaths(self, episodes: Iterable[dict[str, Any]]) -> None:
-        """Mortes de lives anteriores (episodes.jsonl), para o mapa não começar vazio."""
+        """Mortes de lives anteriores (episodes.jsonl), para o mapa não começar vazio, e o placar do dia."""
         for row in episodes:
+            level = row.get("level")
             if row.get("outcome") == "failed":
-                level = row.get("level")
                 self._died(level["index"] if level else 0, float(row.get("progress", 0.0)))
+            self._tally.add(
+                str(row.get("outcome", "")), level["name"] if level else "", float(row.get("t", 0.0))
+            )
         self._deaths_shown = None
+        self._publish({"tally": self._tally.view()})
 
     def end_episode(self, episode: int, outcome: str, progress: float) -> None:
+        run = self._run
         self._outcomes.append(
-            {"episode": episode, "outcome": outcome or "limite", "progress": round(progress)}
+            {
+                "episode": episode,
+                "outcome": outcome or "limite",
+                "progress": round(progress),
+                "level": run.level if run is not None and run.episode == episode else None,
+            }
         )
         self._won += outcome == "finished"
-        changes: dict[str, Any] = {"outcomes": list(self._outcomes), "won": self._won}
-        run = self._run
+        at = run.level if run is not None and run.episode == episode else 0
+        levels = self.game.campaign.levels
+        self._tally.add(outcome, levels[at - 1].name if 1 <= at <= len(levels) else "", time.time())
+        changes: dict[str, Any] = {
+            "outcomes": list(self._outcomes),
+            "won": self._won,
+            "tally": self._tally.view(),
+        }
         if run is not None and run.episode == episode:
             level = run.level
             if outcome == "failed":

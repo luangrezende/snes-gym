@@ -14,7 +14,7 @@ public sealed class GameDocument
 {
     public static readonly string[] SnesButtons = ["Up", "Down", "Left", "Right", "B", "A", "Y", "X", "L", "R", "Select", "Start"];
     public static readonly string[] MemoryKinds = ["u8", "s8", "u16le", "s16le", "u32le", "u16", "s16", "u32", "s32"];
-    public static readonly string[] TermKinds = ["progress", "milestone", "regress", "stall", "step", "delta", "record", "visit", "end"];
+    public static readonly string[] TermKinds = ["progress", "milestone", "regress", "stall", "step", "delta", "record", "visit", "miss", "chain", "end"];
     public static readonly string[] Outcomes = ["finished", "failed"];
 
     private static readonly JsonSerializerOptions WriteOptions = new()

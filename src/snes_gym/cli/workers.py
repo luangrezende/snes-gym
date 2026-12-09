@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from snes_gym import game as g
+from snes_gym.bridge.launcher import raise_priority
 from snes_gym.cli.common import EXIT_BLOCKED, EXIT_FAIL, EXIT_OK
 from snes_gym.paths import instance_dir
 from snes_gym.training.widen import load_game_policy
@@ -219,7 +220,10 @@ def cmd_live(args: argparse.Namespace) -> int:
 
     from snes_gym import campaign
     from snes_gym.live import LiveBoard, OverlayServer, episode_rows, learning_view, readiness
+    from snes_gym.live.board import FightPoints
+    from snes_gym.live.moves import MoveLog
     from snes_gym.live.notice import goal_path, notice_path, watch_notice
+    from snes_gym.live.specials import Specials
     from snes_gym.paths import data_home
     from snes_gym.reward import SHARED_CELLS, novelty_path
     from snes_gym.session import open_env
@@ -229,6 +233,7 @@ def cmd_live(args: argparse.Namespace) -> int:
     game = _open_game(channel, args.game)
     if game is None:
         return EXIT_BLOCKED
+    raise_priority()
     ready = readiness(game)
     follow = args.model in ("latest", "best")
     best = {"reach": best_checkpoint(game) if args.model == "best" else None}
@@ -252,7 +257,14 @@ def cmd_live(args: argparse.Namespace) -> int:
         open_env, game, instance_dir(f"live-{game.id}"), speed_percent=100, sound=not args.mute
     )
     opening.shutdown(wait=False)
-    from snes_gym.training.telemetry import attention_png, decision, locked_log, policy_view, sample_action
+    from snes_gym.training.telemetry import (
+        NetworkView,
+        attention_png,
+        decision,
+        locked_log,
+        policy_view,
+        sample_action,
+    )
 
     channel.listen()
     channel.emit({"type": "status", "state": "starting", "mode": "live"})
@@ -302,9 +314,39 @@ def cmd_live(args: argparse.Namespace) -> int:
     )
     app_throttle, overlay_throttle, rtt = Throttle(args.fps), Throttle(args.overlay_fps), RttWindow()
     rng = np.random.default_rng()
+    network = NetworkView()
+    specials = Specials(game, logs / "specials.json")
+    board.set_specials(specials.view())
+    moves_log = MoveLog(game, logs / "moves.json")
+    moves_view = moves_log.view()
+    board.set_moves(moves_view)
     episode = total_steps = 0
     levels = game.campaign.levels
-    level, carried = (campaign.frontier(game) if levels else 0), None
+    level, carried, known = (campaign.live_start(game) if levels else 0), None, True
+    shuffled = any(lv.when for lv in levels)
+    fight = 1
+    order: list[int | None] = []
+
+    def begin_here(fallback: int) -> None:
+        nonlocal level, carried, known
+        level, known = campaign.level_on_screen(game, env.signals.read(env.link), fallback)
+        assert env.last_frame is not None
+        carried, _ = env.begin(levels[level].states[0], env.last_frame)
+
+    resumed = campaign.load_resume(game, logs) if levels else None
+    if resumed is not None:
+        env.last_frame = env.link.load_state(str(resumed[1]))
+        begin_here(resumed[0])
+        fight = campaign.resume_fight(logs) or level + 1
+        order = campaign.resume_order(logs)
+        campaign_log({"session": session, "event": "resume", "level": level})
+    elif level == 0 and campaign.run_intro(env):
+        assert env.last_frame is not None
+        if levels:
+            begin_here(0)
+        else:
+            carried, _ = env.begin(game.start_states[0], env.last_frame)
+        campaign_log({"session": session, "event": "intro"})
 
     show_model()
     SHARED_CELLS.load(novelty_path(game), write=False)
@@ -358,30 +400,53 @@ def cmd_live(args: argparse.Namespace) -> int:
                 if levels:
                     env.start_pool = [levels[level].states[0]]
                 obs, _ = env.reset(seed=episode)
-            here = {"index": level + 1, "total": len(levels), "name": levels[level].name} if levels else None
+            if shuffled:
+                order = campaign.run_order(order, fight, level if known else None)
+            if levels and env.game.live.from_start:
+                campaign.save_resume(env, logs, level, fight, order)
+            name = levels[level].name if known else "Adversário fora da campanha"
+            here = {"index": level + 1, "total": len(levels), "name": name} if levels else None
+            if here and shuffled:
+                here["fight"] = fight
+                here["order"] = list(order)
             terms: dict[str, float] = {}
+            points = FightPoints()
             step, done = 0, False
             info: dict[str, Any] = {}
             while not done and not channel.stop.is_set():
                 probs, value = policy_view(model, obs)
                 action = sample_action(probs, rng)
+                seen = obs
                 obs, _, terminated, truncated, info = env.step(action)
                 done = terminated or truncated
                 step += 1
                 total_steps += 1
+                hits = {t.id for t in env.game.rewards if t.kind == "delta"}
+                if specials.step(action, info["reward_terms"], hits) is not None:
+                    board.set_specials(specials.view())
+                if moves_log.enabled:
+                    moves_log.step(env.last_values)
+                    if (now := moves_log.view()) != moves_view:
+                        moves_view = now
+                        board.set_moves(now)
                 rtt.add(env.link.last_rtt_ms)  # type: ignore[attr-defined]
                 for key, amount in info["reward_terms"].items():
                     terms[key] = terms.get(key, 0.0) + amount
+                points.add(info["reward_terms"])
                 show, report = overlay_throttle.ready(force=done), app_throttle.ready(force=done)
                 if not (show or report):
                     continue
                 assert env.last_frame is not None
-                snapshot = decision(game, action, probs, value, info, terms, episode, step) | {"level": here}
+                snapshot = decision(game, action, probs, value, info, terms, episode, step) | {
+                    "level": here,
+                    **points.view(),
+                }
                 if show:
                     board.update(
                         frame_png=rgb_png(env.last_frame.pixels),
                         net_png=stacked_png(obs[: game.perception.shape[0]], game.perception.grayscale),
                         attention_png=attention_png(model, obs),
+                        network=network(model, seen, probs, action, [a.name for a in env.game.actions]),
                         decision=snapshot,
                         rewards=env.game.rewards,
                     )
@@ -418,15 +483,49 @@ def cmd_live(args: argparse.Namespace) -> int:
                 if levels and info.get("outcome") == "finished":
                     if level + 1 < len(levels):
                         if campaign.record_next_level(env, campaign_log) is None:
-                            campaign.enter_next(env, level + 1)
-                        campaign_log({"session": session, "event": "level", "from": level, "to": level + 1})
-                        level += 1
-                        assert env.last_frame is not None
-                        carried, _ = env.begin(levels[level].states[0], env.last_frame)
+                            campaign.enter_next(
+                                env,
+                                level + 1,
+                                player=lambda o, m=model: sample_action(policy_view(m, o)[0], rng),
+                            )
+                        was = level
+                        begin_here(level + 1)
+                        fight += 1
+                        campaign_log({"session": session, "event": "level", "from": was, "to": level})
+                    elif game.live.game_over:
+                        campaign.enter_next(env, 0)
+                        begin_here(0)
+                        fight = 1
+                        campaign_log(
+                            {"session": session, "event": "level", "from": len(levels) - 1, "to": level}
+                        )
                     else:
-                        level = 0
+                        level, fight = 0, 1
                 elif levels:
-                    level = campaign.level_after_loss(game, level)
+                    after = campaign.level_after_loss(game, level)
+                    if after == level and campaign.continue_after_loss(env):
+                        begin_here(level)
+                        campaign_log({"session": session, "event": "continue", "level": level})
+                    elif after == level and game.live.game_over:
+                        was = level
+                        fight = 1
+                        if campaign.restart_after_game_over(env):
+                            begin_here(0)
+                            campaign_log(
+                                {"session": session, "event": "game_over", "level": was, "to": level}
+                            )
+                        else:
+                            level, known = 0, True
+                            campaign_log(
+                                {"session": session, "event": "game_over", "level": was, "rescue": True}
+                            )
+                    else:
+                        if after == level and game.live.on_loss:
+                            after = campaign.level_after_game_over(game, level)
+                            campaign_log(
+                                {"session": session, "event": "game_over", "level": level, "to": after}
+                            )
+                        level, known, fight = after, True, after + 1
             episode += 1
     except Exception as exc:  # erro do emulador vira estado visível no app
         channel.error(f"ponte caiu: {exc}")
@@ -487,7 +586,8 @@ def cmd_play(args: argparse.Namespace) -> int:
         while not channel.stop.is_set():
             probs, value = policy_view(policy, obs)
             action = sample_action(probs, rng)
-            frame = link.step(game.buttons(action), repeat=game.action_repeat)
+            for held, frames in game.inputs(action):
+                frame = link.step(held, repeat=frames)
             obs = stack.push(preprocess(frame.pixels, vs.viewport, game.perception))
             rtt.add(link.last_rtt_ms)
             step += 1

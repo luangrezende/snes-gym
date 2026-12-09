@@ -26,8 +26,9 @@ from typing import TYPE_CHECKING, Any
 
 from snes_gym import archive
 from snes_gym.expr import Expr
-from snes_gym.game import GameDefinition
-from snes_gym.paths import runs_dir
+from snes_gym.game import LEVEL_ROLE, GameDefinition
+from snes_gym.paths import data_home, runs_dir
+from snes_gym.statefiles import stored
 
 if TYPE_CHECKING:
     from snes_gym.env import GameEnv
@@ -35,6 +36,7 @@ if TYPE_CHECKING:
 SURVIVE_STEPS = 90
 SURVIVE_GAIN = 150.0
 REGISTRY = "checkpoints.json"
+REVIEW_RESOLUTION = 10
 _record = threading.Lock()
 _recorders = itertools.count()
 EVENT_GAP = 128.0
@@ -49,7 +51,7 @@ HOT_STARTS = 2
 def checkpoints(game: GameDefinition) -> dict[str, dict[str, float]]:
     """Largadas gravadas no caminho: nome -> {"level": índice da fase, "at": progresso desde o começo dela}."""
     try:
-        raw = json.loads((game.states_dir / REGISTRY).read_text(encoding="utf-8"))
+        raw = json.loads((stored(game.states_dir / REGISTRY)).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return {k: v for k, v in raw.items() if isinstance(v, dict) and "level" in v and "at" in v}
@@ -94,7 +96,7 @@ def _before_hotspot(game: GameDefinition, level: int) -> list[str]:
         return []
     at, up = spot
     start = game.campaign.levels[level].states[0]
-    behind = [(at + up, start)] if game.state_path(start).is_file() else []
+    behind = [(at + up, start)] if stored(game.state_path(start)).is_file() else []
     behind += [
         ((at - cp["at"]) + (up - cp.get("up", 0.0)), name)
         for name, cp in checkpoints(game).items()
@@ -102,7 +104,7 @@ def _before_hotspot(game: GameDefinition, level: int) -> list[str]:
         and "event" not in cp
         and cp["at"] <= at
         and cp.get("up", 0.0) <= up
-        and game.state_path(name).is_file()
+        and stored(game.state_path(name)).is_file()
     ]
     far = [b for b in behind if b[0] >= game.campaign.death_gap]
     return [name for _, name in sorted(far)[:HOT_STARTS]]
@@ -221,6 +223,23 @@ def position_reader(game: GameDefinition) -> Callable[[dict[str, Any]], float | 
     return read
 
 
+def start_level(game: GameDefinition) -> Callable[[str], int | None]:
+    """Fase de uma largada pelo nome gravado na tentativa: um savestate da fase ou um checkpoint gravado no caminho.
+    Checkpoint que saiu da pasta de largadas (posto em quarentena) não conta."""
+    levels = {Path(s).stem: i for i, lv in enumerate(game.campaign.levels) for s in lv.states}
+    known = checkpoints(game)
+
+    def level(start: str) -> int | None:
+        if start in levels:
+            return levels[start]
+        entry = known.get(f"{start}.State")
+        if entry is None or not stored(game.state_path(f"{start}.State")).is_file():
+            return None
+        return int(entry["level"])
+
+    return level
+
+
 def levels_passed(game: GameDefinition) -> int:
     from snes_gym.training.rival import current
 
@@ -235,21 +254,56 @@ def frontier(game: GameDefinition, passed: int | None = None) -> int:
     if passed is None:
         passed = len(levels) if game.campaign.advance == "reached" else levels_passed(game)
     target = min(passed, len(levels) - 1)
-    while target > 0 and not game.state_path(levels[target].states[0]).is_file():
+    while target > 0 and not stored(game.state_path(levels[target].states[0])).is_file():
         target -= 1
     return target
 
 
+def live_start(game: GameDefinition) -> int:
+    return 0 if game.live.from_start else frontier(game)
+
+
 def level_after_loss(game: GameDefinition, level: int) -> int:
-    """A live nunca volta de fase: perdeu, repete a fase em que está, ou pula para a que o treino já alcançou."""
-    return max(level, frontier(game))
+    """A live nunca volta de fase: perdeu, repete a fase em que está, ou pula para a que o treino já alcançou.
+    Com `live.from_start` a live refaz a campanha inteira, então só repete a fase."""
+    return level if game.live.from_start else max(level, frontier(game))
+
+
+def level_after_game_over(game: GameDefinition, level: int) -> int:
+    return max(0, level - game.live.game_over_back)
+
+
+def live_level(game: GameDefinition) -> int | None:
+    """Fase em que a live está, pela retomada que ela grava no começo de cada luta; None sem retomada válida."""
+    try:
+        level = int(
+            json.loads((data_home() / "live" / game.id / RESUME_INFO).read_text(encoding="utf-8"))["level"]
+        )
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    levels = game.campaign.levels
+    return (
+        level
+        if 0 <= level < len(levels) and stored(game.state_path(levels[level].states[0])).is_file()
+        else None
+    )
+
+
+def training_level(game: GameDefinition, passed: int | None = None) -> int:
+    """Fase que o treino pratica: `target`, senão a da live com `follow_live`, senão a fronteira."""
+    levels = game.campaign.levels
+    target = next((i for i, lv in enumerate(levels) if lv.name == game.campaign.target), None)
+    if target is not None and stored(game.state_path(levels[target].states[0])).is_file():
+        return target
+    here = live_level(game) if game.campaign.follow_live else None
+    return frontier(game, passed) if here is None else here
 
 
 def training_pool(game: GameDefinition, passed: int | None = None) -> list[str]:
     levels = game.campaign.levels
     if not levels:
         return list(game.start_states)
-    at = frontier(game, passed)
+    at = training_level(game, passed)
     current = _blend(_level_pool(game, at), _furthest(game, at), game.campaign.focus_share)
     current = _blend(current, _found(game, at), game.campaign.event_share)
     current = _blend(current, _before_hotspot(game, at), game.campaign.death_share)
@@ -262,22 +316,38 @@ def _ahead(game: GameDefinition, at: int) -> list[str]:
     return [
         s
         for i in range(at + 1, len(levels))
-        if game.state_path(levels[i].states[0]).is_file()
+        if stored(game.state_path(levels[i].states[0])).is_file()
         for s in _level_pool(game, i)
     ]
 
 
 def _earlier(game: GameDefinition, at: int) -> list[str]:
-    return [s for lv in game.campaign.levels[:at] for s in lv.states if game.state_path(s).is_file()]
+    """Largadas das fases antes de `at`; com `review_weights`, cada fase repetida na proporção do peso dela."""
+    weights = dict(game.campaign.review_weights)
+    pools = [
+        (weights.get(lv.name, 1.0), [s for s in lv.states if stored(game.state_path(s)).is_file()])
+        for lv in game.campaign.levels[:at]
+    ]
+    pools = [(w, pool) for w, pool in pools if w > 0 and pool]
+    if not weights or not pools:
+        return [s for _, pool in pools for s in pool]
+    scale = REVIEW_RESOLUTION / max(w / len(pool) for w, pool in pools)
+    return [s for w, pool in pools for s in pool * max(1, round(w / len(pool) * scale))]
 
 
 def role_pool(game: GameDefinition, role: str, passed: int | None = None) -> tuple[str, list[str]]:
     """Largadas do papel de um emulador (`campaign.roles`) e o papel que valeu: sem largada para ele, `mix`."""
+    if role.startswith(LEVEL_ROLE):
+        name = role.removeprefix(LEVEL_ROLE)
+        index = next((i for i, lv in enumerate(game.campaign.levels) if lv.name == name), None)
+        if index is not None and stored(game.state_path(game.campaign.levels[index].states[0])).is_file():
+            return role, _level_pool(game, index)
+        return "mix", training_pool(game, passed)
     if game.campaign.levels and role != "mix":
-        at = frontier(game, passed)
+        at = training_level(game, passed)
         start = game.campaign.levels[at].states[0]
         pick: dict[str, Callable[[], list[str]]] = {
-            "start": lambda: [start] if game.state_path(start).is_file() else [],
+            "start": lambda: [start] if stored(game.state_path(start)).is_file() else [],
             "hotspot": lambda: _before_hotspot(game, at),
             "found": lambda: _found(game, at),
             "furthest": lambda: _furthest(game, at),
@@ -337,11 +407,11 @@ def _from_archive(game: GameDefinition, level: int) -> list[str]:
 
 
 def _level_pool(game: GameDefinition, level: int) -> list[str]:
-    pool = [s for s in game.campaign.levels[level].states if game.state_path(s).is_file()]
+    pool = [s for s in game.campaign.levels[level].states if stored(game.state_path(s)).is_file()]
     pool += [
         name
         for name, cp in sorted(checkpoints(game).items(), key=lambda kv: kv[1]["at"])
-        if int(cp["level"]) == level and "event" not in cp and game.state_path(name).is_file()
+        if int(cp["level"]) == level and "event" not in cp and stored(game.state_path(name)).is_file()
     ]
     return _with_start_share(pool, game.campaign.levels[level].states[0], game.campaign.start_share)
 
@@ -351,7 +421,7 @@ def _furthest(game: GameDefinition, level: int) -> list[str]:
     here = [
         (float(cp["at"]), float(cp.get("up", 0.0)), name)
         for name, cp in checkpoints(game).items()
-        if int(cp["level"]) == level and "event" not in cp and game.state_path(name).is_file()
+        if int(cp["level"]) == level and "event" not in cp and stored(game.state_path(name)).is_file()
     ]
     return [name for _, _, name in sorted(here, reverse=True)[: game.campaign.focus_count]]
 
@@ -361,7 +431,7 @@ def _found(game: GameDefinition, level: int) -> list[str]:
     return sorted(
         name
         for name, cp in checkpoints(game).items()
-        if int(cp["level"]) == level and "event" in cp and game.state_path(name).is_file()
+        if int(cp["level"]) == level and "event" in cp and stored(game.state_path(name)).is_file()
     )
 
 
@@ -384,11 +454,109 @@ def _with_start_share(pool: list[str], start: str, share: float) -> list[str]:
     return [start] * copies + others
 
 
-def enter_next(env: GameEnv, level: int) -> None:
-    """Do fim de uma fase até o começo da fase `level`, pelo caminho próprio dela ou pelo `between` comum."""
+def enter_next(env: GameEnv, level: int, player: Callable[[Any], int] | None = None) -> None:
+    """Do fim de uma fase até o começo da fase `level`, pelo caminho próprio dela ou pelo `between` comum. Passo com
+    `play` é jogado por `player`, quando houver."""
     camp = env.game.campaign
     for press in camp.levels[level].enter or camp.between:
-        env.press(press.buttons, press.steps)
+        if press.play and player is not None:
+            env.play(player, press.steps, press.until)
+        else:
+            env.press(press.buttons, press.steps, press.until, press.every)
+
+
+RESUME_STATE = "resume.State"
+RESUME_INFO = "resume.json"
+
+
+def save_resume(
+    env: GameEnv, folder: Path, level: int, fight: int = 0, order: list[int | None] | None = None
+) -> None:
+    """Começo da luta em que a live está: se o worker reabrir, ela volta aqui e não refaz as fases já vencidas.
+    `fight` é a luta da partida atual e `order`, as fases na ordem em que vieram nela (nos jogos que sorteiam a
+    ordem, a fase não diz em que luta a partida está)."""
+    staged = folder / f"resume-{os.getpid()}.State"
+    env.link.save_state(str(staged))
+    os.replace(stored(staged), stored(folder / RESUME_STATE))
+    info = {"level": level, "fight": fight, "order": order or []}
+    (folder / RESUME_INFO).write_text(json.dumps(info), encoding="utf-8")
+
+
+def _resume_info(folder: Path) -> dict[str, Any]:
+    try:
+        info = json.loads((folder / RESUME_INFO).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return info if isinstance(info, dict) else {}
+
+
+def resume_fight(folder: Path) -> int:
+    try:
+        return int(_resume_info(folder).get("fight", 0))
+    except (ValueError, TypeError):
+        return 0
+
+
+def resume_order(folder: Path) -> list[int | None]:
+    order = _resume_info(folder).get("order", [])
+    if not isinstance(order, list):
+        return []
+    return [v if isinstance(v, int) and not isinstance(v, bool) else None for v in order]
+
+
+def run_order(order: list[int | None], fight: int, level: int | None) -> list[int | None]:
+    """As fases da partida até a luta `fight`, a atual no fim; lutas de antes sem registro ficam None."""
+    before = order[: fight - 1]
+    return [*before, *[None] * (fight - 1 - len(before)), level]
+
+
+def load_resume(game: GameDefinition, folder: Path) -> tuple[int, Path] | None:
+    state, info = folder / RESUME_STATE, folder / RESUME_INFO
+    if not (game.live.from_start and stored(state).is_file() and info.is_file()):
+        return None
+    try:
+        level = int(json.loads(info.read_text(encoding="utf-8"))["level"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return (level, state) if 0 <= level < len(game.campaign.levels) else None
+
+
+def continue_after_loss(env: GameEnv) -> bool:
+    """Segue na mesma fase pelo próprio jogo (tela de continue), sem carregar largada: falso se alguma espera com
+    `until` não se cumpriu, e aí quem chamou carrega a largada."""
+    presses = env.game.live.on_loss
+    if not presses:
+        return False
+    return all(env.press(p.buttons, p.steps, p.until, p.every) for p in presses)
+
+
+def restart_after_game_over(env: GameEnv) -> bool:
+    """Do game over até a primeira luta de uma partida nova pelas telas do jogo, sem savestate: falso se alguma espera
+    com `until` não se cumpriu."""
+    return all(env.press(p.buttons, p.steps, p.until, p.every) for p in env.game.live.game_over)
+
+
+def level_on_screen(game: GameDefinition, values: dict[str, float], fallback: int) -> tuple[int, bool]:
+    """Fase pelo `when` que vale agora (adversário sorteado); sem `when` nas fases, `fallback` e conhecida. Nenhum
+    `when` valendo: `fallback` e desconhecida (adversário fora da campanha)."""
+    levels = game.campaign.levels
+    if not any(level.when for level in levels):
+        return fallback, True
+    for i, level in enumerate(levels):
+        if level.when and Expr(level.when)(values):
+            return i, True
+    return fallback, False
+
+
+def run_intro(env: GameEnv) -> bool:
+    """Do console recém-ligado até a primeira luta pelas telas do jogo: falso sem intro, sem o estado ou se uma
+    espera com `until` não se cumpriu, e aí quem chamou carrega a largada."""
+    live = env.game.live
+    state = env.game.state_path(live.intro_state) if live.intro_state else None
+    if not live.intro or state is None or not stored(state).is_file():
+        return False
+    env.last_frame = env.link.load_state(str(state))
+    return all(env.press(p.buttons, p.steps, p.until, p.every) for p in live.intro)
 
 
 Log = Callable[[dict[str, Any]], None]
@@ -402,13 +570,13 @@ def record_next_level(env: GameEnv, log: Log | None = None) -> Path | None:
         return None
     target = game.state_path(game.campaign.levels[level + 1].states[0])
     with _record:
-        if target.is_file():
+        if stored(target).is_file():
             return None
         enter_next(env, level + 1)
         staged = target.with_name(f"{target.stem}-gravando{target.suffix}")
         env.link.save_state(str(staged))
         if _same_start(env, game.state_path(game.campaign.levels[level].states[0]), staged):
-            staged.unlink(missing_ok=True)
+            stored(staged).unlink(missing_ok=True)
             if log is not None:
                 log(
                     {
@@ -421,7 +589,7 @@ def record_next_level(env: GameEnv, log: Log | None = None) -> Path | None:
             return None
         moved = _moved(env)
         if moved is not None and moved <= 0:
-            staged.unlink(missing_ok=True)
+            stored(staged).unlink(missing_ok=True)
             if log is not None:
                 log(
                     {
@@ -433,7 +601,7 @@ def record_next_level(env: GameEnv, log: Log | None = None) -> Path | None:
                     }
                 )
             return None
-        os.replace(staged, target)
+        os.replace(stored(staged), stored(target))
     if log is not None:
         extra = {} if moved is None else {"moved": moved}
         log(
@@ -452,7 +620,7 @@ def _same_start(env: GameEnv, finished: Path, entered: Path) -> bool:
     """O caminho do mapa pode voltar para a fase que acabou (o cursor fica nela): a entrada larga no mesmo ponto
     do começo dela. Deixa o emulador de novo na entrada gravada."""
     here = env.engine.progress_of(env.signals.read(env.link))
-    if here is None or not finished.is_file():
+    if here is None or not stored(finished).is_file():
         return False
     env.link.load_state(str(finished))
     there = env.engine.progress_of(env.signals.read(env.link))
@@ -468,7 +636,7 @@ def _moved(env: GameEnv) -> float | None:
     if before is None:
         return None
     for press in env.game.campaign.enter_check:
-        env.press(press.buttons, press.steps)
+        env.press(press.buttons, press.steps, press.until, press.every)
     after = env.engine.progress_of(env.signals.read(env.link))
     return round(float(after or 0.0) - before, 2)
 
@@ -523,7 +691,7 @@ class CheckpointRecorder:
             ):
                 self._publish(was_at, was_up, staged)
             elif done:
-                staged.unlink(missing_ok=True)
+                stored(staged).unlink(missing_ok=True)
                 self._pending = None
                 self._note("died", was_at, env.steps - at_step)
             return
@@ -605,13 +773,13 @@ class CheckpointRecorder:
                 cp for cp in known.values() if int(cp["level"]) == self._level and cp.get("event") == term
             ]
             near = any(abs(cp["at"] - at) + abs(cp.get("up", 0.0) - up) < EVENT_GAP for cp in same)
-            if near or len(same) >= EVENTS_PER_TERM or not slot.is_file():
+            if near or len(same) >= EVENTS_PER_TERM or not stored(slot).is_file():
                 return
             first = Path(self.game.campaign.levels[self._level].states[0]).stem
             final = self.game.state_path(f"{first}-achado-{term}-{int(at)}-up{int(up)}.State")
-            shutil.copyfile(slot, final)
+            shutil.copyfile(stored(slot), stored(final))
             known[final.name] = {"level": self._level, "at": at, "up": round(up, 1), "event": term}
-            write_json_atomic(self.game.states_dir / REGISTRY, known)
+            write_json_atomic(stored(self.game.states_dir / REGISTRY), known)
         if self.log is not None:
             self.log(
                 {
@@ -640,7 +808,7 @@ class CheckpointRecorder:
 
     def _start(self, env: GameEnv) -> None:
         if self._pending is not None:
-            self._pending[2].unlink(missing_ok=True)
+            stored(self._pending[2]).unlink(missing_ok=True)
             self._pending = None
         self._start_state = env.start_state
         self._saved = [None, None]
@@ -680,17 +848,17 @@ class CheckpointRecorder:
                 for cp in known.values()
                 if int(cp["level"]) == self._level and "event" not in cp
             ]
-            if key in here or not staged.is_file():
-                staged.unlink(missing_ok=True)
+            if key in here or not stored(staged).is_file():
+                stored(staged).unlink(missing_ok=True)
                 result = "duplicate"
             else:
                 final = self._name(at, up)
-                os.replace(staged, final)
+                os.replace(stored(staged), stored(final))
                 entry: dict[str, float] = {"level": self._level, "at": at}
                 if self.game.campaign.checkpoint_climb:
                     entry["up"] = round(up, 1)
                 known[final.name] = entry
-                write_json_atomic(self.game.states_dir / REGISTRY, known)
+                write_json_atomic(stored(self.game.states_dir / REGISTRY), known)
                 result = "published"
             self._taken |= {key, *here}
         self._note(result, at)

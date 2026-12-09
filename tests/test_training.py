@@ -352,6 +352,39 @@ def test_attention_lights_up_where_the_bright_object_is_in_the_frame():
     assert row >= 4 and col >= 5
 
 
+def test_network_view_keeps_the_chosen_action_and_weighs_each_link_between_minus_one_and_one():
+    from stable_baselines3 import PPO
+
+    from snes_gym.training.telemetry import NetworkView
+
+    model = PPO("CnnPolicy", _Pixels(), n_steps=8, batch_size=8, device="cpu")
+    obs = np.random.default_rng(0).integers(0, 255, (4, 84, 96), dtype=np.uint8)
+    view = NetworkView(inputs=3, hidden=5, outputs=2)
+
+    net = view(model, obs, [0.6, 0.3, 0.1], 2, ["a", "b", "c"])
+
+    assert [o["label"] for o in net["outputs"]] == ["a", "c"] and net["outputs"][1]["chosen"]
+    assert len(net["inputs"]) == 3 and len(net["hidden"]) == 5
+    assert np.shape(net["to_hidden"]) == (3, 5) and np.shape(net["to_output"]) == (5, 2)
+    links = np.abs(np.concatenate([np.ravel(net["to_hidden"]), np.ravel(net["to_output"])]))
+    assert links.max() <= 1.0 and links.max() > 0
+
+
+def test_network_view_keeps_the_same_neurons_while_the_screen_stays_the_same():
+    from stable_baselines3 import PPO
+
+    from snes_gym.training.telemetry import NetworkView
+
+    model = PPO("CnnPolicy", _Pixels(), n_steps=8, batch_size=8, device="cpu")
+    obs = np.random.default_rng(1).integers(0, 255, (4, 84, 96), dtype=np.uint8)
+    view = NetworkView()
+
+    first = view(model, obs, [0.5, 0.3, 0.2], 0, ["a", "b", "c"])
+    again = view(model, obs, [0.5, 0.3, 0.2], 0, ["a", "b", "c"])
+
+    assert first == again
+
+
 def test_new_action_at_the_end_keeps_what_the_model_learned_and_starts_with_an_average_chance(tmp_path):
     import torch as th
     from stable_baselines3 import PPO
@@ -555,3 +588,34 @@ def test_frame_stack_and_personas_cannot_change_together():
     model = PPO("CnnPolicy", _Pixels(14), n_steps=8, batch_size=8, device="cpu")
     with pytest.raises(GameError, match="pilha"):
         widen_inputs(model, 24, 3)
+
+
+def test_resume_takes_the_discount_of_this_training():
+    from snes_gym.training.train import TrainConfig, resume_overrides
+
+    assert resume_overrides(TrainConfig(minutes=1, gamma=0.995))["gamma"] == 0.995
+
+
+def test_each_update_line_says_how_long_collecting_and_updating_took_and_how_many_epochs_the_kl_let_run(
+    tmp_path,
+):
+    import json
+    from types import SimpleNamespace
+
+    from snes_gym.training.telemetry import TelemetryCallback
+
+    env = SimpleNamespace(game=SimpleNamespace(id="test-tempos"), last_frame=None)
+    callback = TelemetryCallback(tmp_path, env)
+    logged: dict[str, float] = {}
+    callback.model = SimpleNamespace(num_timesteps=0, logger=SimpleNamespace(name_to_value=logged))
+    try:
+        for n_updates in (None, 2.0, 3.0, 7.0):
+            callback._on_rollout_start()
+            if n_updates is not None:
+                logged.update({"train/n_updates": n_updates, "train/approx_kl": 0.01})
+            callback._on_rollout_end()
+        lines = [json.loads(x) for x in (tmp_path / "updates.jsonl").read_text(encoding="utf-8").splitlines()]
+    finally:
+        callback._on_training_end()
+    assert [x.get("epochs_run") for x in lines] == [None, 1.0, 4.0]
+    assert all("collect_s" in x and "update_s" in x for x in lines)

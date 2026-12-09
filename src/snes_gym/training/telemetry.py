@@ -69,6 +69,65 @@ def attention_map(model: Any, obs: np.ndarray) -> np.ndarray:
     return (heat - low) / (high - low) if high > low else np.zeros_like(heat)
 
 
+class NetworkView:
+    """Recorte da rede que decide agora: canais da última convolução → neurônios da camada densa → ações mais
+    prováveis, cada ligação pesando quanto empurrou o destino neste quadro (peso × ativação, de -1 a 1). Neurônios e
+    canais saem pela influência média recente, para o desenho não pular de neurônio a cada quadro."""
+
+    def __init__(self, inputs: int = 6, hidden: int = 10, outputs: int = 4, keep: float = 0.95) -> None:
+        self.inputs, self.hidden, self.outputs, self.keep = inputs, hidden, outputs, keep
+        self._hidden_score: torch.Tensor | None = None
+        self._input_score: torch.Tensor | None = None
+
+    def _smooth(self, old: torch.Tensor | None, now: torch.Tensor) -> torch.Tensor:
+        return now if old is None or old.shape != now.shape else self.keep * old + (1 - self.keep) * now
+
+    @torch.inference_mode()
+    def __call__(
+        self, model: Any, obs: np.ndarray, probs: list[float], action: int, labels: list[str]
+    ) -> dict:
+        from stable_baselines3.common.preprocessing import preprocess_obs
+
+        policy = model.policy
+        extractor = policy.features_extractor
+        dense = getattr(extractor, "linear", None)
+        if not policy.share_features_extractor or len(policy.mlp_extractor.policy_net) or dense is None:
+            return {}
+        tensor, _ = policy.obs_to_tensor(obs)
+        pixels = preprocess_obs(tensor, policy.observation_space, normalize_images=policy.normalize_images)
+        conv = extractor.cnn[:-1](pixels)[0]
+        hidden = dense(conv.reshape(1, -1))[0]
+        weights = policy.action_net.weight
+
+        ranked = sorted(range(len(probs)), key=lambda i: probs[i], reverse=True)[: self.outputs]
+        if action not in ranked:
+            ranked[-1] = action
+        out = torch.tensor(ranked, device=hidden.device)
+        self._hidden_score = self._smooth(self._hidden_score, (weights[out] * hidden).abs().sum(0))
+        hid = torch.sort(torch.topk(self._hidden_score, min(self.hidden, hidden.numel())).indices).values
+
+        channels = conv.shape[0]
+        push = (dense[0].weight[hid].view(len(hid), channels, -1) * conv.view(1, channels, -1)).sum(-1)
+        self._input_score = self._smooth(self._input_score, push.abs().sum(0))
+        ins = torch.sort(torch.topk(self._input_score, min(self.inputs, channels)).indices).values
+
+        to_hidden = push[:, ins].T
+        to_output = (weights[out][:, hid] * hidden[hid]).T
+        level = conv.mean((1, 2))
+
+        def scaled(t: torch.Tensor, top: torch.Tensor | None = None) -> list:
+            peak = float((t.abs().max() if top is None else top).clamp(min=1e-9))
+            return np.round((t / peak).clamp(-1, 1).cpu().numpy(), 2).tolist()
+
+        return {
+            "inputs": scaled(level[ins], level.max()),
+            "hidden": scaled(hidden[hid], hidden.max()),
+            "outputs": [{"label": labels[i], "p": round(probs[i], 3), "chosen": i == action} for i in ranked],
+            "to_hidden": scaled(to_hidden),
+            "to_output": scaled(to_output),
+        }
+
+
 def attention_png(model: Any, obs: np.ndarray) -> str:
     return png_b64(np.round(255 * attention_map(model, obs)).astype(np.uint8))
 
@@ -151,6 +210,10 @@ class TelemetryCallback(BaseCallback):
         self._t0 = time.perf_counter()
         self._steps0 = 0
         self._revision = 0
+        self._rollout_started = 0.0
+        self._rollout_ended = 0.0
+        self._last_update_s: float | None = None
+        self._updates_before: float | None = None
 
     def _safe(self, write: Any, *args: Any) -> None:
         """Falha de telemetria (arquivo preso pelo leitor, disco) vai para o relatório; o treino segue."""
@@ -227,6 +290,7 @@ class TelemetryCallback(BaseCallback):
                 "terms": {k: round(v, 3) for k, v in self.terms[i].items()},
                 "term_steps": dict(self.term_steps[i]),
                 "start": info.get("start", ""),
+                "persona": (getattr(self.envs[i].pool_fn, "badge", None) or {}).get("id", ""),
                 "reward_revision": revision,
             },
         )
@@ -269,15 +333,32 @@ class TelemetryCallback(BaseCallback):
     def _on_training_end(self) -> None:
         self.screens.close()
 
+    def _on_rollout_start(self) -> None:
+        now = time.perf_counter()
+        if self._rollout_ended:
+            self._last_update_s = now - self._rollout_ended
+        self._rollout_started = now
+
     def _on_rollout_end(self) -> None:
+        """Os valores train/ são da atualização anterior; update_s também. epochs_run sai do contador do SB3, que
+        só avança nas épocas que o teto de KL deixou terminar."""
+        self._rollout_ended = time.perf_counter()
         values = {
             k.split("/", 1)[1]: float(v)
             for k, v in self.model.logger.name_to_value.items()
             if k.startswith("train/")
         }
+        timing: dict[str, float] = {"collect_s": round(self._rollout_ended - self._rollout_started, 3)}
+        if self._last_update_s is not None:
+            timing["update_s"] = round(self._last_update_s, 3)
+        updates = values.get("n_updates")
+        if updates is not None and self._updates_before is not None:
+            timing["epochs_run"] = updates - self._updates_before
+        if updates is not None:
+            self._updates_before = updates
         if values:
             self._safe(
                 append_jsonl,
                 self.run_dir / "updates.jsonl",
-                {"timesteps": int(self.model.num_timesteps), **values},
+                {"timesteps": int(self.model.num_timesteps), **values, **timing},
             )

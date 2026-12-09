@@ -3,7 +3,7 @@
   "id": "smk",
   "name": "Super Mario Kart",
   "rom_sha1": "47e103d8398cf5b7cbb42b95df3a3c270691163b",
-  "notes": "Super Mario Kart (USA), core BSNES do BizHawk 2.11.1. Time Trial, Mario, Mario Circuit 1. Endereços no domínio WRAM (sem o 7E da notação SNES). lap 0x10C1: Data Crystal (127 antes da largada, 128 na 1ª volta), voltas 127 -> 128 -> ... -> 133 provadas com o PPO determinístico; 133 = chegada (5 voltas), observado em 2026-12-02. checkpoint 0x10C0: achado por varredura da WRAM; 0 no mesmo frame em que a volta vira 128; 30 checkpoints na Mario Circuit 1. surface 0x10AE: Data Crystal; 64 no asfalto, 84 na areia (capturas conferidas). speed 0x10EA u16le: 0 parado, ~666 no asfalto, ~120 na areia. Match Race 2P medido no frame real: P1 metade de cima, P2 metade de baixo; o BSNES precisa do controle 2 ligado (RightPort).",
+  "notes": "Super Mario Kart (USA), core Snes9x do BizHawk 2.11.1. Time Trial, Mario, Mario Circuit 1. Endereços no domínio WRAM (sem o 7E da notação SNES). lap 0x10C1: Data Crystal (127 antes da largada, 128 na 1ª volta), voltas 127 -> 128 -> ... -> 133 provadas com o PPO determinístico; 133 = chegada (5 voltas), observado em 2026-12-02. checkpoint 0x10C0: achado por varredura da WRAM; 0 no mesmo frame em que a volta vira 128; 30 checkpoints na Mario Circuit 1. surface 0x10AE: Data Crystal; 64 no asfalto, 84 na areia (capturas conferidas). speed 0x10EA u16le: 0 parado, ~666 no asfalto, ~120 na areia. Match Race 2P medido no frame real: P1 metade de cima, P2 metade de baixo; o controle 2 do Snes9x vem ligado (RightPort Joypad).",
   "speed_percent": 800,
   "action_repeat": 4,
   "max_steps": 1500,

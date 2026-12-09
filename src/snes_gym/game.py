@@ -34,8 +34,21 @@ SNES_BUTTONS: tuple[str, ...] = (
     "Start",
 )
 MEMORY_KINDS = ("u8", "s8", "u16le", "s16le", "u32le", "u16", "s16", "u32", "s32")
-TERM_KINDS = ("progress", "milestone", "regress", "stall", "step", "delta", "record", "visit", "end")
+TERM_KINDS = (
+    "progress",
+    "milestone",
+    "regress",
+    "stall",
+    "step",
+    "delta",
+    "record",
+    "visit",
+    "miss",
+    "chain",
+    "end",
+)
 OUTCOMES = ("finished", "failed")
+MAX_HOLD_FRAMES = 16
 PRESSED_NAMES = {f"pressed_{b}" for b in SNES_BUTTONS}
 BUILTIN_NAMES = {"progress", "steps"} | PRESSED_NAMES
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
@@ -91,9 +104,16 @@ class Perception:
 
 
 @dataclass(frozen=True, slots=True)
+class Hold:
+    buttons: tuple[str, ...]
+    frames: int
+
+
+@dataclass(frozen=True, slots=True)
 class Action:
     name: str
     buttons: tuple[str, ...]
+    sequence: tuple[Hold, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,6 +168,8 @@ class RewardTerm:
     repeat: Repeat | None = None
     at: tuple[str, ...] = ()
     shared: bool = False
+    until: str = ""
+    growth: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,22 +188,69 @@ class Evaluation:
 
 @dataclass(frozen=True, slots=True)
 class Live:
+    """`intro` são as telas do próprio jogo (logos, menu, seleção) que a live atravessa ao abrir na primeira fase sem
+    retomada, a partir de `intro_state`, gravado logo depois de ligar o console. `game_over_back`: quando o `on_loss`
+    não acha o continue do jogo (game over), a live volta tantas fases em vez de repetir a mesma. `game_over`, no lugar
+    dele, são as telas do próprio jogo do game over até a primeira luta de uma partida nova, sem carregar savestate: a
+    live sofre a derrota inteira e a fase sai do adversário na tela (`when` das fases)."""
+
     min_progress: float = 0.0
+    from_start: bool = False
+    on_loss: tuple[Press, ...] = ()
+    intro: tuple[Press, ...] = ()
+    intro_state: str = ""
+    game_over_back: int = 0
+    game_over: tuple[Press, ...] = ()
+
+
+MOVE_KINDS = ("special", "finisher")
+
+
+@dataclass(frozen=True, slots=True)
+class Move:
+    """Golpe que a live registra quando `when` (sinais da RAM, também `_prev`) passa a valer: só para mostrar, nunca
+    recompensa. A finalização (`finisher`) acerta no próprio passo, porque o `when` dela já descreve o golpe que
+    derrubou: o adversário no fim da barra não perde mais vida."""
+
+    name: str
+    when: str
+    kind: str = "special"
+
+
+@dataclass(frozen=True, slots=True)
+class Combo:
+    """Golpes que tiram vida (`dealt` sobe) com no máximo `gap` passos entre um e outro formam um combo; combo com
+    `min_hits` golpes ou mais é registrado pela live; `taken` (dano sofrido) subir encerra o combo. Medido só pelo dano,
+    não pelo contador do jogo."""
+
+    dealt: str
+    gap: int = 5
+    min_hits: int = 2
+    taken: str = ""
 
 
 @dataclass(frozen=True, slots=True)
 class Press:
+    """Botões segurados por `steps` passos; com `until` (expressão dos sinais da RAM) solta assim que ela vale. Com
+    `play`, quem aperta é a rede, passo a passo (a live a deixa jogar a fase bônus); sem jogador, não aperta nada. Com
+    `every`, os botões são tocados um passo a cada `every` (menu que só lê o botão quando ele desce)."""
+
     buttons: tuple[str, ...]
     steps: int
+    until: str = ""
+    play: bool = False
+    every: int = 0
 
 
 @dataclass(frozen=True, slots=True)
 class Level:
-    """`enter`, quando houver, substitui o `between` da campanha para entrar nesta fase pelo mapa."""
+    """`enter`, quando houver, substitui o `between` da campanha para entrar nesta fase pelo mapa. `when` (sinais da
+    RAM) reconhece a fase na tela, para jogo que sorteia a ordem (adversários de luta)."""
 
     name: str
     states: tuple[str, ...]
     enter: tuple[Press, ...] = ()
+    when: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -205,11 +274,17 @@ class Campaign:
     `archive`, que larga das menos praticadas a até `archive_back` da mais adiantada. `roles` dá um papel fixo a cada emulador do treino,
     em ciclo: `start` (começo da fase), `hotspot` (logo antes de onde mais morre), `found` (achados), `furthest`
     (largadas mais adiantadas), `archive` (arquivo de células), `explore` (as mesmas largadas de `furthest`, sem o corte de `progress.stuck_steps`:
-    fica procurando caminho ali até morrer ou acabar o tempo), `review` (fases vencidas), `ahead` (fases depois da
+    fica procurando caminho ali até morrer ou acabar o tempo), `level:<fase>` (só aquela fase, onde quer que esteja a
+    fronteira), `review` (fases vencidas), `ahead` (fases depois da
     fronteira) ou `mix` (o sorteio com as frações acima); papel sem largada usa `mix`. A rede é uma só: o papel muda onde pratica, não o objetivo. `advance` "rival" só avança a fronteira quando o Rival passa da fase;
-    "reached" avança assim que alguém (treino ou live) termina a fase e grava a largada da seguinte. `measured_since`
+    "reached" avança assim que alguém (treino ou live) termina a fase e grava a largada da seguinte. Com `follow_live`,
+    o treino pratica a fase em que a live está (a da última retomada gravada) em vez da fronteira. `measured_since`
     (data ISO local no game.json, segundos aqui) descarta, na escolha da melhor versão e no tamanho estimado de fase
-    ainda não terminada, as tentativas anteriores a ela: medidas com uma régua que se provou errada."""
+    ainda não terminada, as tentativas anteriores a ela: medidas com uma régua que se provou errada.
+    `review_weights` (nome da fase → peso ≥ 0) divide a revisão entre as fases vencidas: quem ela mais perde pratica
+    mais (`tools/eval_opponents.py --review-weights` escreve a partir da avaliação); fase sem peso fica com 1.
+    `target` (nome de fase) fixa a fase em treino, acima de `follow_live` e da fronteira: o treino não depende da
+    live para saber onde praticar."""
 
     levels: tuple[Level, ...] = ()
     between: tuple[Press, ...] = ()
@@ -233,6 +308,9 @@ class Campaign:
     archive_term: str = ""
     archive_variants: int = 3
     archive_back: float = 800.0
+    follow_live: bool = False
+    review_weights: tuple[tuple[str, float], ...] = ()
+    target: str = ""
 
     def level_of(self, state: str) -> int | None:
         return next((i for i, lv in enumerate(self.levels) if state in lv.states), None)
@@ -287,6 +365,8 @@ class GameDefinition:
     live: Live = field(default_factory=Live)
     campaign: Campaign = field(default_factory=Campaign)
     personas: tuple[Persona, ...] = ()
+    moves: tuple[Move, ...] = ()
+    combo: Combo | None = None
     path: Path | None = None
 
     @property
@@ -314,6 +394,13 @@ class GameDefinition:
             raise IndexError(f"ação {index} fora do espaço (0..{len(self.actions) - 1})")
         pressed = set(self.actions[index].buttons)
         return {b: b in pressed for b in SNES_BUTTONS}
+
+    def inputs(self, index: int) -> list[tuple[dict[str, bool], int]]:
+        """O que o controle segura em cada trecho da ação e por quantos quadros."""
+        action = self.actions[index] if 0 <= index < len(self.actions) else None
+        if action is None or not action.sequence:
+            return [(self.buttons(index), self.action_repeat)]
+        return [({b: b in hold.buttons for b in SNES_BUTTONS}, hold.frames) for hold in action.sequence]
 
     def signal_names(self) -> set[str]:
         return expression_names(self.signals)
@@ -418,6 +505,8 @@ def parse_rewards(raw: list[dict[str, Any]], signals: list[Signal], has_progress
             repeat=_repeat(item.get("repeat"), tid),
             at=tuple(str(a) for a in item.get("at", [])),
             shared=bool(item.get("shared", False)),
+            until=str(item.get("until", "")),
+            growth=float(item.get("growth", 0.0)),
         )
         if term.kind not in TERM_KINDS:
             raise GameError(f"recompensa {tid}: tipo '{term.kind}' (use {', '.join(TERM_KINDS)})")
@@ -439,17 +528,52 @@ def parse_rewards(raw: list[dict[str, Any]], signals: list[Signal], has_progress
                 raise GameError(f"recompensa {tid}: 'visit' precisa de 'at' (ex.: [\"x\", \"y\"])")
             if term.every < 1:
                 raise GameError(f"recompensa {tid}: 'visit' precisa de 'every' (tamanho da célula) >= 1")
+        if term.kind == "chain":
+            if not term.value:
+                raise GameError(f"recompensa {tid}: 'chain' precisa de value (o dano causado)")
+            if not 1 <= term.steps <= 60:
+                raise GameError(
+                    f"recompensa {tid}: 'chain' precisa de 'steps' (intervalo entre golpes) entre 1 e 60"
+                )
+        if term.growth and (term.kind != "chain" or not 1 < term.growth <= 4):
+            raise GameError(f"recompensa {tid}: 'growth' só vale em chain, maior que 1 e até 4")
+        if term.kind == "miss":
+            if not term.when or not term.until:
+                raise GameError(f"recompensa {tid}: 'miss' precisa de when (a tentativa) e until (o acerto)")
+            if term.steps < 1:
+                raise GameError(f"recompensa {tid}: 'miss' precisa de 'steps' (janela) >= 1")
+        elif term.until:
+            raise GameError(f"recompensa {tid}: 'until' só vale em termo de tentativa sem acerto (miss)")
         if term.shared and term.kind != "visit":
             raise GameError(f"recompensa {tid}: 'shared' só vale em termo de visita (visit)")
         if term.repeat and term.kind not in ("end", "delta"):
             raise GameError(
                 f"recompensa {tid}: 'repeat' só vale em termo de fim (end) ou de variação (delta)"
             )
-        for source in (term.when, term.value, *term.at, *(term.repeat.at if term.repeat else ())):
+        for source in (term.when, term.value, term.until, *term.at, *(term.repeat.at if term.repeat else ())):
             if source:
                 _expr(source, known, f"recompensa {tid}")
         terms.append(term)
     return terms
+
+
+def _sequence(item: dict[str, Any], name: str) -> tuple[Hold, ...]:
+    if "sequence" not in item:
+        return ()
+    raw = list(item.get("sequence") or [])
+    if not raw:
+        raise GameError(f"ação '{name}': sequência vazia")
+    holds = []
+    for part in raw:
+        buttons = tuple(str(b) for b in part.get("buttons", []))
+        unknown = [b for b in buttons if b not in SNES_BUTTONS]
+        if unknown:
+            raise GameError(f"ação '{name}': botão desconhecido {unknown}")
+        frames = int(part.get("frames", 1))
+        if not 1 <= frames <= MAX_HOLD_FRAMES:
+            raise GameError(f"ação '{name}': quadros de cada trecho entre 1 e {MAX_HOLD_FRAMES}")
+        holds.append(Hold(buttons, frames))
+    return tuple(holds)
 
 
 def _repeat(raw: Any, tid: str) -> Repeat | None:
@@ -497,7 +621,8 @@ def parse(raw: dict[str, Any], path: Path | None = None) -> GameDefinition:
         unknown = [b for b in buttons if b not in SNES_BUTTONS]
         if unknown:
             raise GameError(f"ação '{item.get('name')}': botão desconhecido {unknown}")
-        actions.append(Action(str(item.get("name") or "+".join(buttons) or "nada"), buttons))
+        name = str(item.get("name") or "+".join(buttons) or "nada")
+        actions.append(Action(name, buttons, _sequence(item, name)))
     end = []
     for item in raw.get("end", []):
         rule = EndRule(str(item.get("when", "")), str(item.get("outcome", "finished")))
@@ -544,16 +669,37 @@ def parse(raw: dict[str, Any], path: Path | None = None) -> GameDefinition:
         )
         if vs
         else None,
-        live=Live(float((raw.get("live") or {}).get("min_progress", 0.0))),
+        live=Live(
+            float((raw.get("live") or {}).get("min_progress", 0.0)),
+            bool((raw.get("live") or {}).get("from_start", False)),
+            _presses(raw.get("live") or {}, "on_loss"),
+            _presses(raw.get("live") or {}, "intro"),
+            str((raw.get("live") or {}).get("intro_state", "")),
+            int((raw.get("live") or {}).get("game_over_back", 0)),
+            _presses(raw.get("live") or {}, "game_over"),
+        ),
         campaign=parse_campaign(raw.get("campaign") or {}),
+        moves=tuple(
+            Move(str(m.get("name", "")), str(m.get("when", "")), str(m.get("kind", "special")))
+            for m in raw.get("moves", [])
+        ),
+        combo=Combo(
+            str(cb.get("dealt", "")),
+            int(cb.get("gap", 5)),
+            int(cb.get("min_hits", 2)),
+            str(cb.get("taken", "")),
+        )
+        if (cb := raw.get("combo"))
+        else None,
         path=path,
     )
     game.personas = parse_personas(list(raw.get("personas", [])), {t.id for t in game.rewards})
-    names = set(ROLES) | {p.id for p in game.personas}
+    names = set(ROLES) | {p.id for p in game.personas} | {LEVEL_ROLE + lv.name for lv in game.campaign.levels}
     unknown_roles = [r for r in game.campaign.roles if r not in names]
     if unknown_roles:
         raise GameError(
-            f"campanha: roles desconhecidos {unknown_roles}; use {ROLES} ou o id de uma personalidade"
+            f"campanha: roles desconhecidos {unknown_roles}; use {ROLES}, o id de uma personalidade"
+            f" ou {LEVEL_ROLE}<nome de uma fase>"
         )
     if not 1 <= game.action_repeat <= 16:
         raise GameError("action_repeat entre 1 e 16")
@@ -561,6 +707,46 @@ def parse(raw: dict[str, Any], path: Path | None = None) -> GameDefinition:
         raise GameError("speed_percent entre 1 e 6400")
     if game.live.min_progress < 0:
         raise GameError("live.min_progress não pode ser negativo")
+    if game.live.on_loss and not game.campaign.levels:
+        raise GameError(
+            "live.on_loss precisa de campanha: é como a live segue na mesma fase depois de perder"
+        )
+    for move in game.moves:
+        if not move.name or not move.when:
+            raise GameError("golpe: name e when são obrigatórios")
+        if move.kind not in MOVE_KINDS:
+            raise GameError(f"golpe {move.name}: kind é {' ou '.join(MOVE_KINDS)}")
+        _expr(move.when, {n for s in game.signals for n in (s.name, f"{s.name}_prev")}, f"golpe {move.name}")
+    if len({m.name for m in game.moves}) != len(game.moves):
+        raise GameError("golpes com o mesmo nome")
+    if game.combo is not None:
+        if game.combo.min_hits < 2:
+            raise GameError("combo.min_hits a partir de 2")
+        if not 1 <= game.combo.gap <= 60:
+            raise GameError("combo.gap entre 1 e 60 passos")
+        _expr(game.combo.dealt, {s.name for s in game.signals}, "combo.dealt")
+        if game.combo.taken:
+            _expr(game.combo.taken, {s.name for s in game.signals}, "combo.taken")
+    if game.live.game_over_back and not (game.live.on_loss and game.live.from_start and game.campaign.levels):
+        raise GameError("live.game_over_back pede live.on_loss, live.from_start e campanha")
+    if game.live.game_over and not (game.live.on_loss and game.campaign.levels):
+        raise GameError("live.game_over pede live.on_loss e campanha")
+    if game.live.game_over and game.live.game_over_back:
+        raise GameError("use live.game_over (telas do jogo) ou live.game_over_back (savestate), não os dois")
+    if not 0 <= game.live.game_over_back <= max(len(game.campaign.levels) - 1, 0):
+        raise GameError("live.game_over_back entre 0 e o número de fases menos 1")
+    if bool(game.live.intro) != bool(game.live.intro_state):
+        raise GameError("live.intro e live.intro_state andam juntos: as telas partem do console recém-ligado")
+    raw_names = {s.name for s in game.signals}
+    presses = [*game.live.on_loss, *game.live.intro, *game.live.game_over, *game.campaign.between]
+    presses += game.campaign.enter_check
+    presses += [p for level in game.campaign.levels for p in level.enter]
+    for press in presses:
+        if press.until:
+            _expr(press.until, raw_names, "until")
+    for level in game.campaign.levels:
+        if level.when:
+            _expr(level.when, raw_names, f"fase {level.name}: when")
     climb = game.campaign.checkpoint_climb
     if climb and not any(t.id == climb and t.kind == "record" for t in game.rewards):
         raise GameError(f"campanha: checkpoint_climb '{climb}' precisa ser o id de uma recompensa record")
@@ -576,6 +762,7 @@ def parse(raw: dict[str, Any], path: Path | None = None) -> GameDefinition:
 
 ADVANCE = ("rival", "reached")
 ROLES = ("mix", "start", "hotspot", "found", "furthest", "review", "ahead", "explore", "archive")
+LEVEL_ROLE = "level:"
 
 
 def parse_campaign(raw: dict[str, Any]) -> Campaign:
@@ -588,7 +775,8 @@ def parse_campaign(raw: dict[str, Any]) -> Campaign:
         if seen & set(states):
             raise GameError(f"fase '{item.get('name', '')}': largada repetida em outra fase")
         seen |= set(states)
-        levels.append(Level(str(item.get("name") or Path(states[0]).stem), states, _presses(item, "enter")))
+        name = str(item.get("name") or Path(states[0]).stem)
+        levels.append(Level(name, states, _presses(item, "enter"), str(item.get("when", "")).strip()))
     every = float(raw.get("checkpoint_every", 0))
     if every < 0:
         raise GameError("campanha: checkpoint_every não pode ser negativo")
@@ -661,7 +849,31 @@ def parse_campaign(raw: dict[str, Any]) -> Campaign:
         str(raw.get("archive_term", "")),
         archive_variants,
         archive_back,
+        bool(raw.get("follow_live", False)),
+        _review_weights(raw.get("review_weights", {}), levels),
+        _target(raw.get("target", ""), levels),
     )
+
+
+def _target(raw: Any, levels: list[Level]) -> str:
+    name = str(raw or "")
+    if name and name not in {lv.name for lv in levels}:
+        raise GameError(f"campanha: target {name!r} não é uma fase")
+    return name
+
+
+def _review_weights(raw: Any, levels: list[Level]) -> tuple[tuple[str, float], ...]:
+    if not isinstance(raw, dict):
+        raise GameError("campanha: review_weights é um objeto nome da fase → peso")
+    names = {lv.name for lv in levels}
+    out = []
+    for name, weight in raw.items():
+        if name not in names:
+            raise GameError(f"campanha: review_weights cita a fase {name!r}, que não existe")
+        if not isinstance(weight, int | float) or weight < 0:
+            raise GameError(f"campanha: peso de revisão de {name!r} tem que ser um número ≥ 0")
+        out.append((str(name), float(weight)))
+    return tuple(out)
 
 
 _PERSONA_ID = re.compile(r"^[a-z][a-z0-9_]{0,23}$")
@@ -705,7 +917,13 @@ def _presses(raw: dict[str, Any], key: str) -> tuple[Press, ...]:
         steps = int(item.get("steps", 1))
         if not 1 <= steps <= 1000:
             raise GameError("campanha: steps entre 1 e 1000")
-        presses.append(Press(buttons, steps))
+        play = bool(item.get("play", False))
+        if play and buttons:
+            raise GameError("campanha: passo com play não leva botões (quem aperta é a rede)")
+        every = int(item.get("every", 0))
+        if every and not (2 <= every <= 120 and buttons):
+            raise GameError("campanha: every entre 2 e 120 passos, com botões para tocar")
+        presses.append(Press(buttons, steps, str(item.get("until", "")).strip(), play, every))
     return tuple(presses)
 
 

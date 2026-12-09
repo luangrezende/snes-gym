@@ -9,6 +9,12 @@ Tipos de termo (peso x quantidade):
   expressão em vez de 1 (perto de inimigo pesa mais quanto mais perto);
 - delta: variação de `value` desde o passo anterior, só ganho, só perda ou as duas (pontos, vidas); com `repeat`,
   pesa mais quando muda de novo onde já mudou (perder o parceiro sempre no mesmo inimigo);
+- chain: golpe em sequência; cada subida de `value` (dano causado) até `steps` passos depois da anterior emenda a
+  sequência e paga o tamanho dela menos 1 (2º golpe 1, 3º 2, ... até CHAIN_CAP), onde `when` valer; queda de `value`
+  zera a sequência; com `growth`, cada golpe a mais multiplica o anterior (2º 1, 3º growth, 4º growth², ... até
+  CHAIN_GROWTH_CAP);
+- miss: uma vez por tentativa (`when`) que não teve acerto (`until`) em até `steps` passos; acerto atrasado
+  (projétil, golpe que demora a sair) não conta como erro;
 - visit: cada célula nova (lado `every`) das posições `at` visitada no episódio, em qualquer direção, onde `when`
   valer (caminho que desce ou volta, poço); com `shared`, só a célula que nenhum ambiente do treino viu ainda naquela
   fase (novidade do treino, não da tentativa), e só essa conta como movimento para o parado;
@@ -33,6 +39,8 @@ from snes_gym.expr import Expr
 from snes_gym.game import EndRule, GameDefinition, Progress, RewardTerm, write_json_atomic
 
 SAVE_EVERY = 25
+CHAIN_CAP = 8
+CHAIN_GROWTH_CAP = 32
 
 
 class SharedCells:
@@ -103,6 +111,7 @@ class _Compiled:
     when: Expr | None
     value: Expr | None
     at: tuple[Expr, ...] = ()
+    until: Expr | None = None
 
 
 def _compile(terms: list[RewardTerm]) -> list[_Compiled]:
@@ -112,6 +121,7 @@ def _compile(terms: list[RewardTerm]) -> list[_Compiled]:
             Expr(t.when) if t.when else None,
             Expr(t.value) if t.value else None,
             tuple(Expr(a) for a in (t.repeat.at if t.repeat else t.at)),
+            Expr(t.until) if t.until else None,
         )
         for t in terms
         if t.enabled
@@ -152,6 +162,8 @@ class RewardEngine:
         self._prev: dict[str, float] = {}
         self._repeats: dict[str, deque[tuple[float, ...]]] = {}
         self._visited: dict[str, set[tuple[int, ...]]] = {}
+        self._tries: dict[str, deque[int]] = {}
+        self._chains: dict[str, tuple[int, int]] = {}
         self._pending: tuple[Expr | None, Expr | None, list[tuple[Expr, EndRule]]] | None = None
         self.steps = 0
 
@@ -201,6 +213,8 @@ class RewardEngine:
         self._p = _ProgressState(origin=start, last=start)
         self._previous = {}
         self._records = {}
+        self._tries = {}
+        self._chains = {}
         self.steps = 0
         # Regra de fim que já vale na largada (o "fim de fase" da fase anterior ao entrar na seguinte pelo mapa) só
         # conta depois de ficar falsa uma vez.
@@ -299,16 +313,50 @@ class RewardEngine:
                 amount = gain if c.when is None or c.when(env) else 0.0
             elif t.kind == "visit":
                 amount = visits.get(t.id, 0.0)
+            elif t.kind == "miss":
+                amount = self._miss(c, env)
+            elif t.kind == "chain":
+                amount = self._chain(c, env)
             elif t.kind == "end" and outcome == t.outcome:
                 amount = c.value(env) if c.value is not None else 1.0
                 if t.repeat:
                     amount *= self._repeat_factor(c, env)
             if amount:
                 terms[t.id] = t.weight * amount * self._persona.get(t.id, 1.0)
-                if t.kind in ("step", "stall", "regress"):
+                if t.kind in ("step", "stall", "regress", "miss"):
                     active.add(t.id)
         self._prev = {f"{k}_prev": v for k, v in values.items()}
         return StepResult(terms, active, flags, outcome)
+
+    def _chain(self, c: _Compiled, env: Mapping[str, float]) -> float:
+        assert c.value is not None
+        current = c.value(env)
+        before = self._previous.get(c.term.id, current)
+        self._previous[c.term.id] = current
+        length, last = self._chains.get(c.term.id, (0, 0))
+        if current < before:
+            self._chains[c.term.id] = (0, 0)
+            return 0.0
+        if current == before or (c.when is not None and not c.when(env)):
+            return 0.0
+        length = length + 1 if length and self.steps - last <= c.term.steps else 1
+        self._chains[c.term.id] = (length, self.steps)
+        if c.term.growth:
+            return float(min(c.term.growth ** (length - 2), CHAIN_GROWTH_CAP)) if length > 1 else 0.0
+        return float(min(length - 1, CHAIN_CAP))
+
+    def _miss(self, c: _Compiled, env: Mapping[str, float]) -> float:
+        tries = self._tries.setdefault(c.term.id, deque())
+        assert c.until is not None and c.when is not None
+        if c.until(env):
+            tries.clear()
+        if c.when(env):
+            tries.append(self.steps)
+        missed = 0
+        while tries and self.steps - tries[0] >= c.term.steps:
+            tries.popleft()
+            missed += 1
+        return float(missed)
 
     def _cell(self, c: _Compiled, env: Mapping[str, float]) -> tuple[int, ...]:
         return tuple(math.floor(e(env) / c.term.every) for e in c.at)

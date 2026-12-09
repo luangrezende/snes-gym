@@ -31,8 +31,15 @@ class SignalReader:
         self._fields = [(s.domain, int(s.address), s.kind) for s in self._memory if s.address is not None]
         self._derived = [(s.name, Expr(s.expr)) for s in signals if s.expr]
 
+    @property
+    def fields(self) -> list[tuple[str, int, str]]:
+        return self._fields
+
     def read(self, link: EmulatorLink) -> dict[str, float]:
-        values = dict(zip((s.name for s in self._memory), link.read_memory(self._fields), strict=True))
+        return self.derive(link.read_memory(self._fields))
+
+    def derive(self, raw: list[float]) -> dict[str, float]:
+        values = dict(zip((s.name for s in self._memory), raw, strict=True))
         for name, expr in self._derived:
             values[name] = expr(values)
         return values
@@ -170,21 +177,54 @@ class GameEnv(gym.Env[np.ndarray, int]):
         self._steps = 0
         return self._with_persona(self._stack.reset(self._observe(frame))), {"start": self._start_name}
 
-    def press(self, buttons: tuple[str, ...], steps: int) -> Frame:
-        """Aperta botões fora do episódio (mapa, menu): não pontua nem conta passo."""
+    def press(self, buttons: tuple[str, ...], steps: int, until: str = "", every: int = 0) -> bool:
+        """Aperta botões fora do episódio (mapa, menu): não pontua nem conta passo. Com `until`, solta assim que a
+        expressão vale e devolve se ela chegou a valer. Com `every`, toca os botões um passo a cada `every`."""
         held = {b: b in buttons for b in g.SNES_BUTTONS}
+        released = dict.fromkeys(g.SNES_BUTTONS, False)
+        stop = Expr(until) if until else None
         frame = self.last_frame
-        for _ in range(steps):
-            frame = self._advance(held)
+        reached = stop is None
+        for i in range(steps):
+            frame = self._advance(held if not every or i % every == 0 else released)
+            if stop is not None and stop(self.signals.read(self.link)):
+                reached = True
+                break
         assert frame is not None
         self.last_frame = frame
-        return frame
+        return reached
 
-    def _advance(self, buttons: dict[str, bool]) -> Frame:
+    def play(self, player: Callable[[np.ndarray], int], steps: int, until: str = "") -> bool:
+        """Como `press`, mas a cada passo `player` escolhe a ação vendo a observação de sempre."""
+        stop = Expr(until) if until else None
+        assert self.last_frame is not None
+        obs = self._with_persona(self._stack.push(self._observe(self.last_frame)))
+        reached = stop is None
+        for _ in range(steps):
+            self.last_frame, values = self._act(int(player(obs)))
+            obs = self._with_persona(self._stack.push(self._observe(self.last_frame)))
+            if stop is not None and stop(values):
+                reached = True
+                break
+        return reached
+
+    def _act(self, action: int) -> tuple[Frame, dict[str, float]]:
+        """Uma ação inteira e os sinais do quadro final. Sem quem precise ver cada quadro, vai num pedido só."""
+        segments = self.game.inputs(action)
+        run = getattr(self.link, "run", None)
+        if self.on_frame is None and run is not None:
+            frame, raw = run(segments, self.signals.fields)
+            return frame, self.signals.derive(raw)
+        for buttons, frames in segments:
+            frame = self._advance(buttons, frames)
+        return frame, self.signals.read(self.link)
+
+    def _advance(self, buttons: dict[str, bool], frames: int | None = None) -> Frame:
+        frames = frames or self.game.action_repeat
         if self.on_frame is None:
-            return self.link.step(buttons, self.game.action_repeat)
+            return self.link.step(buttons, frames)
         frame: Frame | None = None
-        for _ in range(self.game.action_repeat):
+        for _ in range(frames):
             frame = self.link.step(buttons, 1)
             self.on_frame(frame)
         assert frame is not None
@@ -194,9 +234,8 @@ class GameEnv(gym.Env[np.ndarray, int]):
         if self.live is not None:
             self.live.poll()
         held = self.game.buttons(int(action))
-        frame = self._advance(held)
+        frame, self.last_values = self._act(int(action))
         self.last_frame = frame
-        self.last_values = self.signals.read(self.link)
         pressed = {f"pressed_{b}": float(on) for b, on in held.items()}
         result = self.engine.step({**self.last_values, **pressed})
         self._steps += 1

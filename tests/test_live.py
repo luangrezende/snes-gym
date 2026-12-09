@@ -87,7 +87,7 @@ def test_board_shows_weights_step_and_episode_per_term(tmp_path):
     ]
     assert state["best"] == 40.0 and state["progress"] == 25.0
     assert [p["label"] for p in state["probs"]] == ["anda", "nada"]
-    assert state["outcomes"] == [{"episode": 0, "outcome": "failed", "progress": 25}]
+    assert state["outcomes"] == [{"episode": 0, "outcome": "failed", "progress": 25, "level": 0}]
     assert state["rival"]["version"] == 2
 
 
@@ -271,6 +271,7 @@ def test_learning_shows_each_rival_version_and_the_running_training(tmp_path):
         "screens": 0,
         "roles": ["start", "hotspot"],
         "personas": [],
+        "persona_scores": {},
         "speed": 19.1,
         "next_version_at": None,
     }
@@ -383,6 +384,35 @@ def test_with_a_campaign_the_curve_measures_how_far_into_the_game_attempts_from_
     (run / "episodes.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
 
     assert learning_view(game)["curve"] == {"points": [0.5, 1.0, 1.2], "episodes": 4, "unit": "fase"}
+
+
+def test_with_a_shuffled_order_the_learning_curve_is_the_share_of_fights_won(tmp_path):
+    from snes_gym.live import learning_view
+    from snes_gym.paths import runs_dir
+
+    raw = make_raw(
+        signals=[{"name": "x", "address": "0x10", "kind": "u16le"}, {"name": "who", "address": 32}],
+        campaign={
+            "levels": [
+                {"name": "Um", "states": ["um.State"], "when": "who == 0"},
+                {"name": "Dois", "states": ["dois.State"], "when": "who == 1"},
+            ]
+        },
+    )
+    path = tmp_path / "games" / "test" / "game.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    game = g.load(path)
+    run = runs_dir() / "test-zero"
+    run.mkdir(parents=True)
+    (run / "meta.json").write_text(json.dumps({"started": 1.0, "resumed_from": None}), encoding="utf-8")
+    outcomes = ["failed", "failed", "finished", "failed", "finished", "finished"]
+    rows = [{"start": "dois", "outcome": o, "progress": 10} for o in outcomes]
+    (run / "episodes.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+    curve = learning_view(game)["curve"]
+    assert curve["unit"] == "vitorias" and curve["episodes"] == 6
+    assert curve["points"] == [0.0, 0.0, 100.0, 0.0, 100.0, 100.0]
 
 
 def test_phase_length_is_the_median_arrival_of_attempts_that_finished_from_its_start(tmp_path):
@@ -592,6 +622,20 @@ def test_only_the_live_emulator_asks_the_bridge_for_sound(tmp_path):
     assert userdata(False).endswith(";sound:0")
 
 
+def test_points_gained_and_lost_add_up_step_by_step_even_when_a_term_nets_out(tmp_path):
+    from snes_gym.live.board import FightPoints
+
+    game = game_with_rival(tmp_path)
+    board = LiveBoard(game, readiness(game))
+    fight = FightPoints()
+    for step in ({"approach": 2.0, "hit": 5.0}, {"approach": -2.0, "hurt": -3.0}):
+        fight.add(step)
+    assert (fight.gained, fight.lost) == (7.0, -5.0)
+    board.update(frame_png="", decision={"progress": 0.0, "probs": []} | fight.view(), rewards=game.rewards)
+    view = board.snapshot()[1]
+    assert (view["episode_gained"], view["episode_lost"]) == (7.0, -5.0)
+
+
 def test_live_announces_what_changed_in_the_rewards_while_it_plays(tmp_path):
     from dataclasses import replace
 
@@ -617,6 +661,20 @@ def test_live_announces_what_changed_in_the_rewards_while_it_plays(tmp_path):
     assert change["items"][1] == {"kind": "nova", "label": "Novo", "new": 3}
     board.update(frame_png="", decision=decision, rewards=changed)
     assert board.snapshot()[1]["change"]["seq"] == 1
+
+
+def test_a_penalty_on_lost_life_is_announced_with_the_sign_of_its_effect(tmp_path):
+    from dataclasses import replace
+
+    game = game_with_rival(tmp_path)
+    board = LiveBoard(game, readiness(game))
+    decision = {"progress": 0.0, "probs": []}
+    hurt = g.RewardTerm(id="hurt", label="Golpe sofrido", kind="delta", value="hp", clip="loss", weight=0.5)
+    board.update(frame_png="", decision=decision, rewards=[hurt])
+    board.update(frame_png="", decision=decision, rewards=[replace(hurt, weight=0.6)])
+    assert board.snapshot()[1]["change"]["items"] == [
+        {"kind": "peso", "label": "Golpe sofrido", "old": -0.5, "new": -0.6}
+    ]
 
 
 def test_live_announces_a_rule_change_that_keeps_the_weight(tmp_path):
@@ -855,8 +913,13 @@ def _run_with_checkpoints(tmp_path, every, envs, saved):
     (run / "meta.json").write_text(
         json.dumps({"config": {"checkpoint_every": every, "envs": envs}}), encoding="utf-8"
     )
-    for steps in saved:
-        (run / "checkpoints" / f"model_{steps}_steps.zip").write_bytes(b"")
+    import os
+
+    for item in saved:
+        steps, mtime = item if isinstance(item, tuple) else (item, 1000.0)
+        path = run / "checkpoints" / f"model_{steps}_steps.zip"
+        path.write_bytes(b"")
+        os.utime(path, (mtime, mtime))
     return run
 
 
@@ -865,7 +928,24 @@ def test_next_version_comes_one_save_interval_after_the_last_checkpoint(tmp_path
 
     run = _run_with_checkpoints(tmp_path, 50_000, 8, [5_022_360, 5_072_360])
 
-    assert next_version_at(run, 5_102_360, 400.0, now=1000.0) == 1000.0 + 20_000 / 400.0
+    assert next_version_at(run, 5_102_360, 400.0, measured_at=1000.0) == 1000.0 + 20_000 / 400.0
+
+
+def test_next_version_follows_the_real_time_between_the_last_two_saves(tmp_path):
+    from snes_gym.training.rival import next_version_at
+
+    run = _run_with_checkpoints(tmp_path, 50_000, 8, [(5_241_352, 1000.0), (5_291_352, 1145.0)])
+
+    for timesteps, speed, measured_at in [(5_300_000, 245.8, 1150.0), (5_330_000, 350.0, 1240.0)]:
+        assert next_version_at(run, timesteps, speed, measured_at=measured_at) == 1290.0
+
+
+def test_next_version_counts_from_the_reading_not_from_when_it_is_asked(tmp_path):
+    from snes_gym.training.rival import next_version_at
+
+    run = _run_with_checkpoints(tmp_path, 50_000, 8, [100_000])
+
+    assert next_version_at(run, 130_000, 400.0, measured_at=500.0) == 500.0 + 20_000 / 400.0
 
 
 def test_next_version_skips_saves_the_reading_already_passed(tmp_path):
@@ -873,14 +953,20 @@ def test_next_version_skips_saves_the_reading_already_passed(tmp_path):
 
     run = _run_with_checkpoints(tmp_path, 50_000, 8, [100_000])
 
-    assert next_version_at(run, 160_000, 400.0, now=0.0) == 40_000 / 400.0
+    assert next_version_at(run, 160_000, 400.0, measured_at=0.0) == 40_000 / 400.0
 
 
 def test_next_version_is_unknown_without_a_checkpoint_or_speed(tmp_path):
     from snes_gym.training.rival import next_version_at
 
-    assert next_version_at(_run_with_checkpoints(tmp_path / "a", 50_000, 8, []), 10, 400.0, now=0.0) is None
-    assert next_version_at(_run_with_checkpoints(tmp_path / "b", 50_000, 8, [100]), 10, 0.0, now=0.0) is None
+    assert (
+        next_version_at(_run_with_checkpoints(tmp_path / "a", 50_000, 8, []), 10, 400.0, measured_at=0.0)
+        is None
+    )
+    assert (
+        next_version_at(_run_with_checkpoints(tmp_path / "b", 50_000, 8, [100]), 10, 0.0, measured_at=0.0)
+        is None
+    )
 
 
 def test_subscriber_goal_reads_how_many_and_the_target():
@@ -1014,3 +1100,49 @@ def test_training_view_shows_the_current_speed_not_the_average_since_the_start(t
         "\n".join(json.dumps(u) for u in updates), encoding="utf-8"
     )
     assert view_state(game)["steps_per_s"] == 409.6
+
+
+def test_live_emulator_runs_above_the_hidden_training_ones(monkeypatch):
+    from snes_gym.bridge import launcher
+
+    monkeypatch.setattr(launcher.sys, "platform", "win32")
+    assert launcher.priority_flags(live=True, hidden=False) == launcher.ABOVE_NORMAL_PRIORITY
+    assert launcher.priority_flags(live=False, hidden=True) == launcher.BELOW_NORMAL_PRIORITY
+    assert launcher.priority_flags(live=False, hidden=False) == 0
+
+
+def test_tally_counts_the_day_with_the_streak_and_who_beat_it_most():
+    from snes_gym.live.board import Tally
+
+    tally = Tally(since=100.0)
+    tally.add("failed", "Orchid", 50.0)
+    for outcome, level in [
+        ("finished", "Jago"),
+        ("failed", "Orchid"),
+        ("truncated", "Orchid"),
+        ("failed", "Thunder"),
+        ("failed", "Orchid"),
+    ]:
+        tally.add(outcome, level, 200.0)
+    view = tally.view()
+    assert (view["wins"], view["losses"]) == (1, 3)
+    assert view["streak"] == {"kind": "loss", "count": 3}
+    assert view["hardest"] == {"name": "Orchid", "losses": 2}
+    assert Tally(since=0.0).view()["hardest"] is None
+
+
+def test_board_seeds_the_tally_from_todays_live_fights(tmp_path):
+    import time
+
+    game = game_with_rival(tmp_path, {"finished": True, "progress": 10.0})
+    board = LiveBoard(game, readiness(game))
+    jago = {"index": 1, "total": 2, "name": "Jago"}
+    now = time.time()
+    board.seed_deaths(
+        [{"level": jago, "outcome": "failed", "progress": 1.0, "t": now - 3 * 86400}]
+        + [{"level": jago, "outcome": "finished", "progress": 9.0, "t": now}] * 2
+    )
+    assert board.snapshot()[1]["tally"]["wins"] == 2
+    assert board.snapshot()[1]["tally"]["losses"] == 0
+    board.end_episode(0, "failed", 3.0)
+    assert board.snapshot()[1]["tally"]["streak"] == {"kind": "loss", "count": 1}

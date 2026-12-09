@@ -2,10 +2,27 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from snes_gym import statefiles
 from snes_gym.bridge.launcher import EmuHawkInstance
 from snes_gym.env import GameEnv
 from snes_gym.game import GameDefinition, GameError
 from snes_gym.paths import Settings
+from snes_gym.retro.instance import RetroInstance
+from snes_gym.retro.local import LocalInstance
+from snes_gym.statefiles import BACKENDS, FOLDER, stored
+
+
+def snes9x_blockers(game: GameDefinition) -> list[str]:
+    """O Snes9x direto lê savestates só de `snes9x/`, num formato só dele: as largadas de onde o treino parte têm de
+    existir lá. O que a campanha grava em pleno treino (fase nova, checkpoint, achado, célula) vai para lá sozinho."""
+    names = list(game.start_states)
+    if game.campaign.levels:
+        names += list(game.campaign.levels[0].states)
+    return [
+        f"falta {name} em states/{FOLDER}/"
+        for name in dict.fromkeys(names)
+        if not stored(game.state_path(name), "snes9x").is_file()
+    ]
 
 
 def emuhawk() -> Path:
@@ -23,9 +40,27 @@ def instance(
     timeout_ms: int = 5000,
     sound: bool = False,
     hidden: bool = False,
-) -> EmuHawkInstance:
+    backend: str = "",
+    in_process: bool = False,
+) -> EmuHawkInstance | RetroInstance | LocalInstance:
+    """`backend` vazio segue SNES_GYM_BACKEND; `snes9x` é o núcleo direto, sem janela nem som, só para treino.
+    `in_process` carrega o núcleo neste processo (um por processo)."""
     if not game.rom or not Path(game.rom).is_file():
         raise GameError(f"{game.name}: ROM não encontrada ({game.rom or 'não definida'})")
+    chosen = backend or statefiles.backend()
+    if chosen not in BACKENDS:
+        raise GameError(f"backend {chosen}: use {' ou '.join(BACKENDS)}")
+    if chosen == "snes9x":
+        if sound:
+            raise GameError("o Snes9x direto não tem som: a live usa o EmuHawk")
+        core = Settings.load().snes9x_core()
+        if core is None:
+            raise GameError("núcleo Snes9x não configurado (snes-gym config set --snes9x-core)")
+        if in_process:
+            return LocalInstance(core, Path(game.rom), workdir, player=player)
+        return RetroInstance(core, Path(game.rom), workdir, player=player, hidden=hidden)
+    if in_process:
+        raise GameError("só o Snes9x direto roda no mesmo processo (--backend snes9x)")
     return EmuHawkInstance(
         emuhawk(), Path(game.rom), workdir, player=player, timeout_ms=timeout_ms, sound=sound, hidden=hidden
     )
@@ -39,9 +74,11 @@ def open_env(
     max_steps: int | None = None,
     sound: bool = False,
     hidden: bool = False,
-) -> tuple[EmuHawkInstance, GameEnv]:
+    backend: str = "",
+    in_process: bool = False,
+) -> tuple[EmuHawkInstance | RetroInstance | LocalInstance, GameEnv]:
     """EmuHawk com a ROM do jogo, conferida pelo SHA-1 que o core calcula, e o ambiente de treino ligado nele."""
-    inst = instance(game, workdir, sound=sound, hidden=hidden)
+    inst = instance(game, workdir, sound=sound, hidden=hidden, backend=backend, in_process=in_process)
     link = inst.start()
     try:
         assert link.hello is not None

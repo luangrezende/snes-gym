@@ -134,8 +134,11 @@ def training_summary(game: GameDefinition, recent: int = 100) -> dict[str, Any] 
         "screens": screens,
         "roles": list(live.get("roles") or []),
         "personas": list(live.get("personas") or []),
+        "persona_scores": persona_scores(lines, time.time() - PERSONA_WINDOW_S),
         "speed": round(steps_per_s * game.action_repeat / SNES_FPS / max(screens, 1), 1),
-        "next_version_at": next_version_at(run, int(live.get("timesteps", 0)), steps_per_s, time.time()),
+        "next_version_at": next_version_at(
+            run, int(live.get("timesteps", 0)), steps_per_s, float(live.get("t") or time.time())
+        ),
     }
 
 
@@ -144,22 +147,35 @@ def checkpoint_steps(path: Path) -> int:
     return int(found.group(1)) if found else 0
 
 
-def next_version_at(run: Path, timesteps: int, steps_per_s: float, now: float) -> float | None:
-    """Quando o treino grava o próximo checkpoint, na velocidade atual. O SB3 grava a cada `checkpoint_every // envs`
-    chamadas contadas desde o início deste run, então a próxima vem um intervalo depois da última gravada."""
+def next_version_at(run: Path, timesteps: int, steps_per_s: float, measured_at: float) -> float | None:
+    """Quando o treino grava o próximo checkpoint. O SB3 grava a cada `checkpoint_every // envs` chamadas contadas
+    desde o início deste run, então a próxima vem um intervalo depois da última gravada. Com duas gravações, o
+    intervalo é o tempo real entre elas: a média de passos/s não serve, porque o treino coleta mais rápido que ela e
+    para durante a atualização da rede. `measured_at` é o instante da leitura de `timesteps`."""
     try:
         config = json.loads((run / "meta.json").read_text(encoding="utf-8")).get("config", {})
     except (OSError, ValueError):
         return None
     envs = max(int(config.get("envs", 1)), 1)
     stride = max(int(config.get("checkpoint_every", 0)) // envs, 1) * envs
-    saved = max((checkpoint_steps(p) for p in (run / "checkpoints").glob("model_*_steps.zip")), default=0)
-    if saved <= 0 or steps_per_s <= 0:
+    saves: list[tuple[int, float]] = []
+    for p in (run / "checkpoints").glob("model_*_steps.zip"):
+        try:
+            saves.append((checkpoint_steps(p), p.stat().st_mtime))
+        except OSError:
+            continue
+    saves.sort()
+    if not saves or saves[-1][0] <= 0:
         return None
-    upcoming = saved + stride
+    (prev_steps, prev_t), (last_steps, last_t) = (saves[-2] if len(saves) > 1 else (0, 0.0)), saves[-1]
+    if prev_steps > 0 and last_steps - prev_steps == stride and last_t > prev_t:
+        return last_t + (last_t - prev_t)
+    if steps_per_s <= 0:
+        return None
+    upcoming = last_steps + stride
     if timesteps >= upcoming:
         upcoming += stride * ((timesteps - upcoming) // stride + 1)
-    return now + (upcoming - timesteps) / steps_per_s
+    return measured_at + (upcoming - timesteps) / steps_per_s
 
 
 def judged_rows(run_dir: Path) -> list[dict[str, Any]]:
@@ -213,11 +229,13 @@ def _parent_run(
 def learning_curve(game: GameDefinition, buckets: int = 24) -> dict[str, Any]:
     """Por trecho das tentativas da linhagem atual, na ordem em que aconteceram: com campanha, até onde no jogo a
     melhor do trecho chegou saindo do começo de uma fase, em fases (o progresso cru mistura fases e largadas no meio
-    delas); sem campanha, a mediana do progresso."""
+    delas); sem campanha, a mediana do progresso. Campanha de ordem sorteada (luta): a posição no arquivo não é
+    distância no jogo, então vale a porcentagem de vitórias do trecho."""
     from snes_gym.campaign import position_reader
 
-    read = position_reader(game)
-    unit = "fase" if read else "progress"
+    shuffled = any(lv.when for lv in game.campaign.levels)
+    read = None if shuffled else position_reader(game)
+    unit = "vitorias" if shuffled else "fase" if read else "progress"
     values: list[float] = []
     episodes = 0
     for run, _ in lineage(game):
@@ -234,6 +252,9 @@ def learning_curve(game: GameDefinition, buckets: int = 24) -> dict[str, Any]:
             except ValueError:
                 continue
             episodes += 1
+            if shuffled:
+                values.append(100.0 if row.get("outcome") == "finished" else 0.0)
+                continue
             value = read(row) if read else float(row.get("progress", 0.0))
             if value is not None:
                 values.append(value)
@@ -241,8 +262,73 @@ def learning_curve(game: GameDefinition, buckets: int = 24) -> dict[str, Any]:
         return {"points": [], "episodes": episodes, "unit": unit}
     size = max(1, len(values) // buckets)
     chunks = [values[i : i + size] for i in range(0, len(values) - size + 1, size)][-buckets:]
-    points = [round(max(c), 2) for c in chunks] if read else [round(statistics.median(c)) for c in chunks]
+    if shuffled:
+        points = [round(statistics.fmean(c), 1) for c in chunks]
+    elif read:
+        points = [round(max(c), 2) for c in chunks]
+    else:
+        points = [round(statistics.median(c)) for c in chunks]
     return {"points": points, "episodes": episodes, "unit": unit}
+
+
+PERSONA_WINDOW_S = 3600.0
+_tournament_cache: dict[str, tuple[tuple, dict[str, Any]]] = {}
+
+
+def tournament(game: GameDefinition) -> dict[str, Any]:
+    """Tentativas e vitórias da IA em uso contra cada fase da campanha, somando toda a linhagem desde o zero; o muro
+    é a fase com mais tentativas (onde o treino mais pratica porque mais perde)."""
+    from snes_gym.campaign import start_level
+
+    levels = game.campaign.levels
+    paths = [run / "episodes.jsonl" for run, _ in lineage(game)]
+    stamp = tuple((str(p), *(lambda s: (s.st_mtime, s.st_size))(p.stat())) for p in paths if p.is_file())
+    cached = _tournament_cache.get(game.id)
+    if cached and cached[0] == stamp:
+        return cached[1]
+    level_of = start_level(game)
+    tries, wins = [0] * len(levels), [0] * len(levels)
+    for path in paths:
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            level = level_of(str(row.get("start", "")))
+            if level is None:
+                continue
+            tries[level] += 1
+            wins[level] += row.get("outcome") == "finished"
+    view = {
+        "levels": [
+            {"name": lv.name, "tries": t, "wins": w} for lv, t, w in zip(levels, tries, wins, strict=True)
+        ],
+        "wall": max(range(len(levels)), key=lambda i: tries[i]) if any(tries) else None,
+    }
+    _tournament_cache[game.id] = (stamp, view)
+    return view
+
+
+def persona_scores(lines: list[str], since: float) -> dict[str, dict[str, int]]:
+    """Tentativas e vitórias por personalidade desde `since`; sem personalidade, a chave é vazia."""
+    scores: dict[str, dict[str, int]] = {}
+    for line in reversed(lines):
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if float(row.get("t", 0.0)) < since:
+            break
+        if "persona" not in row:
+            continue
+        score = scores.setdefault(str(row["persona"] or ""), {"tries": 0, "wins": 0})
+        score["tries"] += 1
+        score["wins"] += row.get("outcome") == "finished"
+    return scores
 
 
 CHECKPOINT = re.compile(r"model_(\d+)_steps\.zip$")

@@ -3,7 +3,7 @@
   "id": "smw",
   "name": "Super Mario World",
   "rom_sha1": "6b47bb75d16514b6a476aa0c73a683a2a4c18765",
-  "notes": "Super Mario World (USA), core BSNES do BizHawk 2.11.1, Yoshi's Island 1 com o Mario pequeno. Endereços no domínio WRAM (sem o 7E da notação SNES), conferidos em 2026-12-03 com o EmuHawk real lendo a RAM a cada trecho. mode 0x0100 u8: 7 título, 8 escolha do arquivo, 14 mapa, 17..19 entrada da fase, 20 jogando; a largada smw-yi1.State é gravada com mode 20 e o relógio ainda em 300 (arquivo novo, mapa, Esquerda até a YI1, B). level 0x13BF u8: 41 na YI1, 40 na casa do Yoshi. x 0x0094 u16le: 16 na largada, cresce segurando direita (16 -> 59 -> 92 em 64 quadros), 4824 na fita da chegada; vai a 0 no fade de saída. y 0x0096 u16le: 352 no chão da largada, menor é mais alto (pulo 352 -> 290 -> 352). anim 0x0071 u8: 0 jogando; 9 no mesmo passo em que o Koopa da largada mata o Mario pequeno (x 92) e durante toda a animação da morte; a morte devolve ao mapa (mode 11 -> 12 -> 14) e só então lives cai. lives 0x0DBE u8: 4 com 5 no HUD (o jogo guarda vidas - 1); 4 -> 3 depois da morte. goal 0x1493 u8: 0 na fase; 254 no passo em que o Mario toca a fita da chegada (x 4824, busca com savestates), conta para baixo até 1 enquanto o Mario anda sozinho e zera no fade. exit 0x0DD5 u8: 128 na saída por morte, 1 na saída normal pela fita. coins 0x0DBF u8 e dragon 0x1420 u8: 0 -> 1 juntos na primeira moeda-dragão (x ~1428) e 1 -> 2 na segunda (x ~4642). power 0x0019 u8: 0 pequeno, 1 no cogumelo (x ~2489), volta a 0 no golpe do Mario grande (x ~3826) sem morte nem mudança de anim. Outras fases (2026-12-03): do arquivo novo, Direita a partir da casa do Yoshi e B entram na YI2 (level 42, relógio 400, x 16); a YI2 acaba igual (goal 251 em x ~4827, exit 1). Depois de vencer uma fase pela primeira vez o Mario anda sozinho no mapa até a seguinte: da chegada da YI2, 1.200 quadros parados e B entram na YI3 (level 39); da YI1 ele vai à Yellow Switch Palace (level 20), fora da rota principal YI2 -> YI3 -> YI4.",
+  "notes": "Super Mario World (USA), core Snes9x do BizHawk 2.11.1, Yoshi's Island 1 com o Mario pequeno. Endereços no domínio WRAM (sem o 7E da notação SNES), conferidos em 2026-12-03 com o EmuHawk real lendo a RAM a cada trecho. mode 0x0100 u8: 7 título, 8 escolha do arquivo, 14 mapa, 17..19 entrada da fase, 20 jogando; a largada smw-yi1.State é gravada com mode 20 e o relógio ainda em 300 (arquivo novo, mapa, Esquerda até a YI1, B). level 0x13BF u8: 41 na YI1, 40 na casa do Yoshi. x 0x0094 u16le: 16 na largada, cresce segurando direita (16 -> 59 -> 92 em 64 quadros), 4824 na fita da chegada; vai a 0 no fade de saída. y 0x0096 u16le: 352 no chão da largada, menor é mais alto (pulo 352 -> 290 -> 352). anim 0x0071 u8: 0 jogando; 9 no mesmo passo em que o Koopa da largada mata o Mario pequeno (x 92) e durante toda a animação da morte; a morte devolve ao mapa (mode 11 -> 12 -> 14) e só então lives cai. lives 0x0DBE u8: 4 com 5 no HUD (o jogo guarda vidas - 1); 4 -> 3 depois da morte. goal 0x1493 u8: 0 na fase; 254 no passo em que o Mario toca a fita da chegada (x 4824, busca com savestates), conta para baixo até 1 enquanto o Mario anda sozinho e zera no fade. exit 0x0DD5 u8: 128 na saída por morte, 1 na saída normal pela fita. coins 0x0DBF u8 e dragon 0x1420 u8: 0 -> 1 juntos na primeira moeda-dragão (x ~1428) e 1 -> 2 na segunda (x ~4642). power 0x0019 u8: 0 pequeno, 1 no cogumelo (x ~2489), volta a 0 no golpe do Mario grande (x ~3826) sem morte nem mudança de anim. Outras fases (2026-12-03): do arquivo novo, Direita a partir da casa do Yoshi e B entram na YI2 (level 42, relógio 400, x 16); a YI2 acaba igual (goal 251 em x ~4827, exit 1). Depois de vencer uma fase pela primeira vez o Mario anda sozinho no mapa até a seguinte: da chegada da YI2, 1.200 quadros parados e B entram na YI3 (level 39); da YI1 ele vai à Yellow Switch Palace (level 20), fora da rota principal YI2 -> YI3 -> YI4.",
   "speed_percent": 3200,
   "action_repeat": 4,
   "max_steps": 3000,
@@ -39,14 +39,14 @@
     { "id": "progress", "label": "Avanço", "kind": "progress", "weight": 0.1 },
     { "id": "milestone", "label": "Marco (500 px)", "kind": "milestone", "every": 500, "weight": 5 },
     { "id": "time", "label": "Tempo", "kind": "step", "weight": -0.01 },
-    { "id": "stall", "label": "Parado", "kind": "stall", "steps": 50, "weight": -0.1 },
+    { "id": "stall", "label": "Parado", "kind": "stall", "steps": 30, "weight": -1.0 },
     { "id": "coins", "label": "Moedas", "kind": "delta", "value": "coins", "clip": "gain", "weight": 2 },
     { "id": "dragon", "label": "Moeda-dragão", "kind": "delta", "value": "dragon", "clip": "gain", "weight": 15 },
     { "id": "power_up", "label": "Power-up", "kind": "delta", "value": "power", "clip": "gain", "weight": 20 },
     { "id": "power_down", "label": "Perde power-up", "kind": "delta", "value": "-power", "clip": "gain", "weight": -25 },
     { "id": "oneup", "label": "Vida extra", "kind": "delta", "value": "lives", "clip": "gain", "weight": 5 },
     { "id": "death", "label": "Morte", "kind": "end", "outcome": "failed", "weight": -60, "repeat": { "at": ["x", "y"], "radius": 64, "add": 0.25, "max": 0.5, "window": 200 } },
-    { "id": "timeout", "label": "Tempo esgotado", "kind": "end", "outcome": "timeout", "weight": -30 },
+    { "id": "timeout", "label": "Tempo esgotado", "kind": "end", "outcome": "timeout", "weight": -90 },
     { "id": "finish", "label": "Fim da fase", "kind": "end", "outcome": "finished", "weight": 100 },
     { "id": "finish_fast", "label": "Fim rápido", "kind": "end", "outcome": "finished", "value": "max(0, 1 - steps / 900)", "weight": 40 }
   ],
@@ -57,5 +57,15 @@
   ],
   "start_states": ["smw-yi1.State"],
   "evaluation": { "episodes": 3, "max_steps": 3000 },
-  "live": { "min_progress": 2000 }
+  "live": { "min_progress": 2000 },
+  "campaign": {
+    "levels": [{ "name": "Yoshi's Island 1", "states": ["smw-yi1.State"] }],
+    "advance": "reached",
+    "checkpoint_every": 400,
+    "start_share": 0.35,
+    "focus_share": 0.5,
+    "focus_count": 4,
+    "death_share": 0.4,
+    "death_gap": 400
+  }
 }

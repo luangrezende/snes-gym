@@ -1,0 +1,927 @@
+{
+  "format": 1,
+  "id": "ki",
+  "name": "Killer Instinct",
+  "rom_sha1": "d31ae8e41c743c9ad8b6d43bbbbe660151f052df",
+  "notes": "Killer Instinct (USA) (Rev 1): cabeçalho interno 'KILLER INSTINCT', HiROM rápida (0x31), região USA, versão 1, 4.194.304 bytes, SHA-1 d31ae8e4…; não comparado com o No-Intro. Núcleo Snes9x do BizHawk 2.11.1. 1 PLAYER GAME, Jago (já marcado na escolha, confirmado com Y); o 1º adversário é o próprio Jago (espelho). Endereços no domínio WRAM, provados em 2026-12-05 com despejo da WRAM inteira a cada 20 quadros e rastro quadro a quadro: p1hp 0x0D24 e p2hp 0x0D28 valem 120 cheios e descem a cada golpe (0x0D26/0x0D2A são a barra da tela, com atraso); cada lutador tem duas barras: quando uma zera, no mesmo quadro a vida volta a 120 e p1lost 0x0DE6 / p2lost 0x0DEA (barras perdidas) sobem de 0 para 1; a vida de quem tirou a barra continua onde estava. A 2ª barra do P2 zerando com p2lost = 1 encerra a luta (busca com savestates vencendo o Jago espelho: Supreme Victory, iniciais, VS e a luta seguinte, sem apertar nada); P1 parado apanhando perde a 1ª barra igual (0 → 120 com p1lost 1 no mesmo quadro). p1x 0x04E4 e p2x 0x04E8 (u16 little-endian, coordenada do mundo): andando esquerda/direita/esquerda a cada 3 quadros o x do P1 desce, sobe e desce (largada 436 × 588); 0x1766–0x1776 e 0x15DE acompanham o andar mas são camadas do cenário. 0x0DE8 sobe com qualquer barra perdida mas também volta a 0 no meio da luta: não usado. O relógio não foi achado como contador simples (nem binário nem BCD): a luta por tempo vira truncamento por max_steps. Largadas no 1º quadro em que segurar direita muda o x do P1 (tools/fight_campaign.py), depois do READY. Visão sem HUD: viewport y 0,12–0,97 (com 0,10 sobra uma linha das barras). Ações: só controles primitivos, 9 direções × nada ou um dos 6 botões (Y X L B A R), sem macro de golpe especial: o comando especial ela aprende juntando ações. Vitória exige p1hp > 0: no duplo nocaute (as duas vidas zeram no mesmo quadro) o jogo dá GAME OVER. Live: ki-boot.State é o console recém-ligado (route.py, 1º quadro com o Lua); a intro (logos, menu com Start × 3, Jago com Y) chega à largada do Jago (x 436 × 588, P1 obedece) em 1.840 quadros; na seleção as vidas valem 0, por isso o fim da intro espera p1hp == 120 and p2hp == 120. Golpes especiais: 0x06C3 (u8 WRAM) é o estado do P1; 77 Endokuken, 67 Tiger Fury, 74 Wind Kick, 81 Laser Blade, conferidos quadro a quadro do ki-01 com as entradas do Jago (Cyberly, SNES), 4 quadros por entrada, virado para a direita. Combo: medido pelo dano, golpes com até 4 passos (0,27 s) entre si, e golpe sofrido encerra o combo; no combo.npz (3.000 passos da política contra o Jago) o contador do jogo 0x0DE4 só chegou a 2 em golpes com 4–6 passos de intervalo e nunca subiu com golpe do P2; 0x0E09 é um relógio de 2–3 s, não atordoamento, e saiu. Finalizações (Danger Move) não dispararam a partir de won-01..03: sem estado de perigo achado. Derrota na live: GAME OVER e CONTINUE? com contagem ~144 passos depois do nocaute (os 4 sinais zeram); Start leva à seleção com o cursor no Jago, Y confirma e a mesma luta volta em ~236 passos (artifacts/route/ki/loss, csheet.png). Sem o continue (game over), a live volta uma fase (live.game_over_back). Bônus de especial (special_hit): dano causado enquanto 0x06C3 está num especial paga +1 por ponto além do golpe acertado (0,5): na sonda da largada do ki-01 o dano caiu dentro do estado do golpe (Endokuken passo 6 de 14, Wind Kick 4 de 12; no combo.npz Tiger Fury 2 de 21). Só paga se acertar; limitado ao dano da luta. Combo (termo chain): golpe que acerta até 4 passos depois do anterior paga 5 × (tamanho da sequência − 1): 2 golpes +5, 3 golpes +15 no total, até 8 × 5 por golpe. Janela de 4 passos medida com a política de 05/12 13h (combo2/combo.npz, 4.000 passos, 74 golpes): nenhum golpe seguido com menos de 4 passos, e o contador do jogo 0x0DE4 chega a 2 em 2 de 5 intervalos de 4 passos; a janela de 3 passos nunca teria combo. Adversário: p2char 0x0252 u8 (0x0250 é o do P1, sempre 0 = Jago), achado comparando a WRAM no começo de 19 lutas (as 4 largadas e 15 partidas novas depois do game over) e conferido no EmuHawk do começo ao fim de cada luta da campanha: Jago 0, T.J. Combo 1, Thunder 3, Sabrewulf 7, Orchid 8. A ordem dos adversários só é fixa saindo do power-on; partida nova depois do game over sorteia (vieram Thunder e T.J. Combo primeiro), por isso cada fase tem when. Continue: o CONTINUE? aparece 10-20 passos depois de os 4 sinais zerarem e a contagem acaba ~230 passos depois; um Start só, em zero+19, às vezes caía antes da tela e era ignorado (game over em Orchid na live). Agora Start+Y tocados a cada 8 passos por 150 passos (dentro da contagem; Y confirma o Jago na escolha): 5 de 5 derrotas (Thunder e Orchid, parado e aleatório) voltaram ao mesmo adversário. Game over: as mesmas teclas tocadas a cada 8 passos da tela principal ou da demonstração (esperas de 400 a 2.500 passos) entram em partida nova com P1 Jago e controle respondendo, sem savestate. Pesos 05/12 14h40: sonda com o checkpoint 2.401.872 do ki-zero-d (12 lutas, 15.214 passos): 95% dos passos com botão de ataque, 38% do tempo a 120 px ou mais do adversário, onde ataque acerta 1,7% (120-160) e 0% acima; acertos a 24-82 px (p5-p95). approach = potencial pela distância |p2x - p1x| limitada a 240 (perto paga, longe cobra o mesmo: ir e voltar não rende); whiff_far = ataque a mais de 110 px sem acerto em 20 passos, teto 0,008 x 4.000 passos = 32 < derrota 40. hurt volta a 0,5 (PEND-053: 0,6 não baixou o dano sofrido contra o Jago, 223 -> 217 hp, vitória 53% -> 53%); ent_coef 0,005, special_hit e combo ficam (especial 0 -> 47% das lutas, combo 0 -> 16 por luta, entropia 3,7 -> 3,0). Danger 05/12 16h: 0x0E08 (p2danger) = 1 na janela vermelha depois da última barra do P2 (Glacius, T.J. Combo e Glacius com Jago batendo; Snes9x direto, won-05/won-07 da campanha), 0 na luta; 0x0E04 (p1danger) igual para o Jago (Thunder e Sabrewulf), mas também pisca no atordoamento com vida, por isso só vale com p1hp == 0; 0x10C8 (danger_left) = quadros restantes da janela (190 → 0, 4 por passo), zera junto com o Danger quando o golpe derruba. Sem golpe a janela acaba e o adversário cai (Glacius) ou volta com 1 de vida e a luta segue (T.J. Combo venceu assim): a vitória vale quando o Danger acaba com p2hp 0, não quando a barra zera. Pesos 05/12 15h20 (dono: colado na parede, batendo no nada, quer ganhar perto e perder longe/no vento/apanhando): sonda do ki-zero-f (checkpoint 3.679.720, uma luta por fase, 9.771 passos): 31% do tempo com p1x <= 290 (parede da esquerda, 271 em todos os cenários medidos andando; a da direita passou de 1.000 só no Eyedol, 1.008), trechos acima de 110 px com mediana 23 e máximo 241 passos, ataque em 98% dos passos, acerto 15% até 80 px, 5% de 80 a 110 e 0,2-1,4% acima. close +0,004/passo até 80 px; far_long -0,005 por passo longe (> 110) que não chega a 80 px em 40 passos; cornered -0,003/passo na parede; whiff_far a partir de 90 px e -0,01 (teto 40); hurt_chain -2 x (golpes sofridos seguidos - 1) com até 6 passos entre eles. Pior caso por passo somado ~92 por luta, abaixo do custo de perder (golpes 120 + barra 20 + derrota 40). Pesos 05/12 17h (dono: ainda dá soco no ar, apertando botões sem sentido): sonda do ki-zero-i (checkpoint 5.413.768, uma luta por fase, 10.716 passos): ataque em 97-98% dos passos em toda distância, sequências de ataque com mediana 24 e máximo 560 passos; acerto em até 5 passos por ataque 19% até 40 px, 12% de 40 a 80, 5% de 80 a 110 e 0,6-0,7% acima; whiff_far custava ~4 por luta. whiff_far -0,01 -> -0,02; whiff novo -0,006 por ataque sem acerto em 20 passos em qualquer distância (um acerto limpa as tentativas pendentes). Pior caso por passo somado 156 por luta (tempo 20, far_long 20, cornered 12, whiff_far 80, whiff 24), abaixo do custo de perder (golpes 120 + barra 20 + derrota 40); não apertar não custa nada nos dois termos. Pesos 05/12 18h25 (escolha do dono): whiff_far -0,02 -> -0,01, whiff -0,006 fica. Motivo: com os dois, ataque 98,0 -> 92,9% na sonda do checkpoint 8.582.992, mas vitória contra o Jago no treino 63% (634 lutas) -> 39% (304). Pior caso por passo somado 116 por luta, abaixo do custo de perder (180). Pesos 05/12 18h32 (dono: ainda apanha): sonda do ki-zero-l (checkpoint 8.582.992) dano causado 12,9 x sofrido 25,3 por 100 passos; perto (<= 80 px) recua em 0,1% dos passos. Teste forçando recuar perto (ki_block_probe.py, 2 lutas por fase): dano sofrido em 4 passos 2,24 com a política (n=1.677), 1,57 recuando (n=235), 1,84 agachando para trás (n=187). hurt 0,5 -> 0,6 por ponto de vida: apanhar custa mais do que acertar rende. Pesos 05/12 18h38 (dono: continua dando soco no vento): whiff -0,006 -> -0,01. Pior caso por passo somado 132 por luta (tempo 20, far_long 20, cornered 12, whiff_far 40, whiff 40), abaixo do custo de perder (golpes 144 + barra 20 + derrota 40); não apertar segue sem custo. Combo 05/12 18h51 (dono: bônus maior e exponencial a cada golpe a mais): peso 5 -> 10 e growth 2: o 2º golpe da sequência paga 10, o 3º 20, o 4º 40, dobrando até 320 por golpe (teto 32 x peso); 2 golpes +10, 3 +30, 4 +70, 5 +150. Antes (ki-zero-l, 500 lutas): combo 7,7 por luta em média, máximo 145, quase só sequência de 2. Bônus só com dano, limitado pela vida do adversário; não mexe no pior caso de ficar parado. Auditoria 05/12 19h15 (dono: não sei se está registrando certo): 11 lutas, uma por fase, checkpoint 10.361.416 do ki-zero-m, sinais e termos de cada passo (ki_reward_audit.py): hit e hurt batem com o dano acumulado da RAM nas 11 (1.399 causados = 699,5 pagos; 2.601 sofridos = -1.560,6), a troca de barra não perde dano (no passo da troca a vida lida é 0 antes de voltar a 120); barras, vitória, derrota, finalização e combo batem com o desfecho. Ataque em 94,5% dos passos vivos, 74% das tentativas sem acerto, whiff custava ~6,5 por luta contra ~64 de hit: whiff -0,01 -> -0,03. Não apertar não custa nada, então ficar parado segue abaixo da derrota. Pesos 05/12 19h43 (dono: ainda apanha muito): nas 11 lutas da auditoria, cada ponto de dano causado rendia 0,85 (hit 699,5 + special_hit 237 + combo 250 sobre 1.399) e cada ponto sofrido custava 0,79 (hurt 1.560,6 + hurt_chain 502 sobre 2.601): trocar golpe dava lucro, e o combo exponencial aumentou o ganho. hurt 0,6 -> 0,9: custo por ponto sofrido 1,09. Perder passa a custar 276 (golpes 216 + barra 20 + derrota 40); pior caso de ficar parado 52 (tempo 20, far_long 20, cornered 12; os termos de botão não pagam sem apertar). Pulo 05/12 19h50 (dono: ainda pula muito): 11 lutas com o checkpoint 11.461.240 do ki-zero-m (ki_reward_audit.py): cima em 31,9% dos passos vivos; nos 6 passos seguintes, pulando causa 0,74 e sofre 1,71 de dano, no chão causa 0,96 e sofre 1,79: o pulo ataca 23% pior e não protege. jump novo: -0,02 por passo apertando cima com os dois vivos (~ -6 por luta no ritmo atual); não apertar não custa nada, pior caso de ficar parado segue 52. Canto 05/12 20h03 (dono: ainda fica parado no canto): a regra p1x <= 290 ou >= 1000 supunha as mesmas paredes em todo cenário e pegava 4,3% dos passos. Paredes por cenário (p2char), dos x em que o P1 fica travado por muitos passos nas 11 lutas do checkpoint 11.661.208 (ki-zero-m) e andando esquerda/direita da largada de cada fase (ki_walls.py): Jago, T.J. Combo, Fulgore, Sabrewulf e Riptor 271/272 e 751 (859 passos em 751 contra o Jago); Orchid, Cinder e Spinal 387/388-403 e 891; Glacius 272 e 879/880; Eyedol 271 e 1.008; Thunder 272, direita não confirmada (fica sem canto à direita). Canto = até 18 px da parede: 39,1% dos passos vivos; no canto ela sofre 1,28 de dano em 6 passos contra 1,89 fora e causa 0,96 contra 1,07: esconder no canto compensava com hurt 0,9. cornered -0,003 -> -0,04. Pior caso de ficar parado 200 por luta (tempo 0,005 + far_long 0,005 + cornered 0,04 por passo, 4.000 passos), abaixo do custo de perder (276).",
+  "speed_percent": 6400,
+  "action_repeat": 4,
+  "max_steps": 4000,
+  "viewport": [
+    0,
+    0.12,
+    1,
+    0.97
+  ],
+  "perception": {
+    "width": 96,
+    "height": 84,
+    "grayscale": false,
+    "stack": 4
+  },
+  "actions": [
+    {
+      "name": "nada",
+      "buttons": []
+    },
+    {
+      "name": "Y",
+      "buttons": [
+        "Y"
+      ]
+    },
+    {
+      "name": "X",
+      "buttons": [
+        "X"
+      ]
+    },
+    {
+      "name": "L",
+      "buttons": [
+        "L"
+      ]
+    },
+    {
+      "name": "B",
+      "buttons": [
+        "B"
+      ]
+    },
+    {
+      "name": "A",
+      "buttons": [
+        "A"
+      ]
+    },
+    {
+      "name": "R",
+      "buttons": [
+        "R"
+      ]
+    },
+    {
+      "name": "esq",
+      "buttons": [
+        "Left"
+      ]
+    },
+    {
+      "name": "esq Y",
+      "buttons": [
+        "Left",
+        "Y"
+      ]
+    },
+    {
+      "name": "esq X",
+      "buttons": [
+        "Left",
+        "X"
+      ]
+    },
+    {
+      "name": "esq L",
+      "buttons": [
+        "Left",
+        "L"
+      ]
+    },
+    {
+      "name": "esq B",
+      "buttons": [
+        "Left",
+        "B"
+      ]
+    },
+    {
+      "name": "esq A",
+      "buttons": [
+        "Left",
+        "A"
+      ]
+    },
+    {
+      "name": "esq R",
+      "buttons": [
+        "Left",
+        "R"
+      ]
+    },
+    {
+      "name": "dir",
+      "buttons": [
+        "Right"
+      ]
+    },
+    {
+      "name": "dir Y",
+      "buttons": [
+        "Right",
+        "Y"
+      ]
+    },
+    {
+      "name": "dir X",
+      "buttons": [
+        "Right",
+        "X"
+      ]
+    },
+    {
+      "name": "dir L",
+      "buttons": [
+        "Right",
+        "L"
+      ]
+    },
+    {
+      "name": "dir B",
+      "buttons": [
+        "Right",
+        "B"
+      ]
+    },
+    {
+      "name": "dir A",
+      "buttons": [
+        "Right",
+        "A"
+      ]
+    },
+    {
+      "name": "dir R",
+      "buttons": [
+        "Right",
+        "R"
+      ]
+    },
+    {
+      "name": "agacha",
+      "buttons": [
+        "Down"
+      ]
+    },
+    {
+      "name": "agacha Y",
+      "buttons": [
+        "Down",
+        "Y"
+      ]
+    },
+    {
+      "name": "agacha X",
+      "buttons": [
+        "Down",
+        "X"
+      ]
+    },
+    {
+      "name": "agacha L",
+      "buttons": [
+        "Down",
+        "L"
+      ]
+    },
+    {
+      "name": "agacha B",
+      "buttons": [
+        "Down",
+        "B"
+      ]
+    },
+    {
+      "name": "agacha A",
+      "buttons": [
+        "Down",
+        "A"
+      ]
+    },
+    {
+      "name": "agacha R",
+      "buttons": [
+        "Down",
+        "R"
+      ]
+    },
+    {
+      "name": "agacha esq",
+      "buttons": [
+        "Down",
+        "Left"
+      ]
+    },
+    {
+      "name": "agacha esq Y",
+      "buttons": [
+        "Down",
+        "Left",
+        "Y"
+      ]
+    },
+    {
+      "name": "agacha esq X",
+      "buttons": [
+        "Down",
+        "Left",
+        "X"
+      ]
+    },
+    {
+      "name": "agacha esq L",
+      "buttons": [
+        "Down",
+        "Left",
+        "L"
+      ]
+    },
+    {
+      "name": "agacha esq B",
+      "buttons": [
+        "Down",
+        "Left",
+        "B"
+      ]
+    },
+    {
+      "name": "agacha esq A",
+      "buttons": [
+        "Down",
+        "Left",
+        "A"
+      ]
+    },
+    {
+      "name": "agacha esq R",
+      "buttons": [
+        "Down",
+        "Left",
+        "R"
+      ]
+    },
+    {
+      "name": "agacha dir",
+      "buttons": [
+        "Down",
+        "Right"
+      ]
+    },
+    {
+      "name": "agacha dir Y",
+      "buttons": [
+        "Down",
+        "Right",
+        "Y"
+      ]
+    },
+    {
+      "name": "agacha dir X",
+      "buttons": [
+        "Down",
+        "Right",
+        "X"
+      ]
+    },
+    {
+      "name": "agacha dir L",
+      "buttons": [
+        "Down",
+        "Right",
+        "L"
+      ]
+    },
+    {
+      "name": "agacha dir B",
+      "buttons": [
+        "Down",
+        "Right",
+        "B"
+      ]
+    },
+    {
+      "name": "agacha dir A",
+      "buttons": [
+        "Down",
+        "Right",
+        "A"
+      ]
+    },
+    {
+      "name": "agacha dir R",
+      "buttons": [
+        "Down",
+        "Right",
+        "R"
+      ]
+    },
+    {
+      "name": "pula",
+      "buttons": [
+        "Up"
+      ]
+    },
+    {
+      "name": "pula Y",
+      "buttons": [
+        "Up",
+        "Y"
+      ]
+    },
+    {
+      "name": "pula X",
+      "buttons": [
+        "Up",
+        "X"
+      ]
+    },
+    {
+      "name": "pula L",
+      "buttons": [
+        "Up",
+        "L"
+      ]
+    },
+    {
+      "name": "pula B",
+      "buttons": [
+        "Up",
+        "B"
+      ]
+    },
+    {
+      "name": "pula A",
+      "buttons": [
+        "Up",
+        "A"
+      ]
+    },
+    {
+      "name": "pula R",
+      "buttons": [
+        "Up",
+        "R"
+      ]
+    },
+    {
+      "name": "pula esq",
+      "buttons": [
+        "Up",
+        "Left"
+      ]
+    },
+    {
+      "name": "pula esq Y",
+      "buttons": [
+        "Up",
+        "Left",
+        "Y"
+      ]
+    },
+    {
+      "name": "pula esq X",
+      "buttons": [
+        "Up",
+        "Left",
+        "X"
+      ]
+    },
+    {
+      "name": "pula esq L",
+      "buttons": [
+        "Up",
+        "Left",
+        "L"
+      ]
+    },
+    {
+      "name": "pula esq B",
+      "buttons": [
+        "Up",
+        "Left",
+        "B"
+      ]
+    },
+    {
+      "name": "pula esq A",
+      "buttons": [
+        "Up",
+        "Left",
+        "A"
+      ]
+    },
+    {
+      "name": "pula esq R",
+      "buttons": [
+        "Up",
+        "Left",
+        "R"
+      ]
+    },
+    {
+      "name": "pula dir",
+      "buttons": [
+        "Up",
+        "Right"
+      ]
+    },
+    {
+      "name": "pula dir Y",
+      "buttons": [
+        "Up",
+        "Right",
+        "Y"
+      ]
+    },
+    {
+      "name": "pula dir X",
+      "buttons": [
+        "Up",
+        "Right",
+        "X"
+      ]
+    },
+    {
+      "name": "pula dir L",
+      "buttons": [
+        "Up",
+        "Right",
+        "L"
+      ]
+    },
+    {
+      "name": "pula dir B",
+      "buttons": [
+        "Up",
+        "Right",
+        "B"
+      ]
+    },
+    {
+      "name": "pula dir A",
+      "buttons": [
+        "Up",
+        "Right",
+        "A"
+      ]
+    },
+    {
+      "name": "pula dir R",
+      "buttons": [
+        "Up",
+        "Right",
+        "R"
+      ]
+    }
+  ],
+  "signals": [
+    {
+      "name": "p1hp",
+      "address": "0x0D24",
+      "kind": "u8",
+      "domain": "WRAM"
+    },
+    {
+      "name": "p2hp",
+      "address": "0x0D28",
+      "kind": "u8",
+      "domain": "WRAM"
+    },
+    {
+      "name": "p1x",
+      "address": "0x04E4",
+      "kind": "u16le",
+      "domain": "WRAM"
+    },
+    {
+      "name": "p2x",
+      "address": "0x04E8",
+      "kind": "u16le",
+      "domain": "WRAM"
+    },
+    {
+      "name": "p1lost",
+      "address": "0x0DE6",
+      "kind": "u8",
+      "domain": "WRAM"
+    },
+    {
+      "name": "p2lost",
+      "address": "0x0DEA",
+      "kind": "u8",
+      "domain": "WRAM"
+    },
+    {
+      "kind": "u8",
+      "domain": "WRAM",
+      "name": "p1move",
+      "address": "0x06C3"
+    },
+    {
+      "name": "p2char",
+      "domain": "WRAM",
+      "address": "0x0252",
+      "kind": "u8"
+    },
+    {
+      "name": "p1danger",
+      "domain": "WRAM",
+      "address": "0x0E04",
+      "kind": "u8"
+    },
+    {
+      "name": "p2danger",
+      "domain": "WRAM",
+      "address": "0x0E08",
+      "kind": "u8"
+    },
+    {
+      "name": "danger_left",
+      "domain": "WRAM",
+      "address": "0x10C8",
+      "kind": "u8"
+    }
+  ],
+  "rewards": [
+    {
+      "id": "hit",
+      "label": "Golpe acertado",
+      "kind": "delta",
+      "value": "p2hp",
+      "clip": "loss",
+      "when": "p1hp_prev > 0 and p2hp_prev > 0",
+      "weight": -0.5
+    },
+    {
+      "id": "special_hit",
+      "label": "Golpe especial",
+      "kind": "delta",
+      "value": "p2lost * 120 + 120 - p2hp",
+      "clip": "gain",
+      "when": "(p1move == 77 or p1move == 67 or p1move == 74 or p1move == 81) and p1hp_prev > 0 and p2hp_prev > 0",
+      "weight": 1.0
+    },
+    {
+      "id": "combo",
+      "label": "Combo",
+      "kind": "chain",
+      "value": "p2lost * 120 + 120 - p2hp",
+      "steps": 4,
+      "when": "p1hp_prev > 0 and p2hp_prev > 0",
+      "weight": 10,
+      "growth": 2
+    },
+    {
+      "id": "hurt",
+      "label": "Golpe sofrido",
+      "kind": "delta",
+      "value": "p1hp",
+      "clip": "loss",
+      "when": "p1hp_prev > 0 and p2hp_prev > 0",
+      "weight": 0.9
+    },
+    {
+      "id": "bar_won",
+      "label": "Barra tirada",
+      "kind": "delta",
+      "value": "p2lost",
+      "clip": "gain",
+      "weight": 30
+    },
+    {
+      "id": "bar_lost",
+      "label": "Barra perdida",
+      "kind": "delta",
+      "value": "p1lost",
+      "clip": "gain",
+      "weight": -20
+    },
+    {
+      "id": "win",
+      "label": "Vitória",
+      "kind": "end",
+      "outcome": "finished",
+      "weight": 80
+    },
+    {
+      "id": "loss",
+      "label": "Derrota",
+      "kind": "end",
+      "outcome": "failed",
+      "weight": -40
+    },
+    {
+      "id": "time",
+      "label": "Tempo",
+      "kind": "step",
+      "weight": -0.005
+    },
+    {
+      "id": "approach",
+      "label": "Chegar perto",
+      "kind": "delta",
+      "value": "min(abs(p2x - p1x), 240)",
+      "clip": "both",
+      "when": "p1hp_prev > 0 and p2hp_prev > 0",
+      "weight": -0.02
+    },
+    {
+      "id": "whiff_far",
+      "label": "Golpe no vento",
+      "kind": "miss",
+      "when": "(pressed_Y or pressed_X or pressed_L or pressed_B or pressed_A or pressed_R) and abs(p2x - p1x) > 90 and p1hp > 0 and p2hp > 0",
+      "until": "p2hp < p2hp_prev or p2lost > p2lost_prev",
+      "steps": 20,
+      "weight": -0.01
+    },
+    {
+      "id": "finish",
+      "label": "Finalização",
+      "kind": "step",
+      "when": "p2lost >= 1 and p2hp == 0 and p2danger == 0 and p2danger_prev == 1 and danger_left_prev > 0",
+      "weight": 10
+    },
+    {
+      "id": "close",
+      "label": "Perto do adversário",
+      "kind": "step",
+      "when": "abs(p2x - p1x) <= 80 and p1hp > 0 and p2hp > 0",
+      "weight": 0.004
+    },
+    {
+      "id": "far_long",
+      "label": "Longe por muito tempo",
+      "kind": "miss",
+      "when": "abs(p2x - p1x) > 110 and p1hp > 0 and p2hp > 0",
+      "until": "abs(p2x - p1x) <= 80",
+      "steps": 40,
+      "weight": -0.005
+    },
+    {
+      "id": "cornered",
+      "label": "Colado na parede",
+      "kind": "step",
+      "when": "p1hp > 0 and p2hp > 0 and (((p2char == 2 or p2char == 6 or p2char == 8) and (p1x <= 405 or p1x >= 873)) or ((p2char == 0 or p2char == 1 or p2char == 5 or p2char == 7 or p2char == 9) and (p1x <= 290 or p1x >= 733)) or (p2char == 4 and (p1x <= 290 or p1x >= 862)) or (p2char == 10 and (p1x <= 290 or p1x >= 990)) or (p2char == 3 and p1x <= 290))",
+      "weight": -0.04
+    },
+    {
+      "id": "hurt_chain",
+      "label": "Apanhou seguido",
+      "kind": "chain",
+      "value": "p1lost * 120 + 120 - p1hp",
+      "steps": 6,
+      "when": "p1hp_prev > 0 and p2hp_prev > 0",
+      "weight": -2
+    },
+    {
+      "id": "whiff",
+      "label": "Golpe sem acerto",
+      "kind": "miss",
+      "when": "(pressed_Y or pressed_X or pressed_L or pressed_B or pressed_A or pressed_R) and p1hp > 0 and p2hp > 0",
+      "until": "p2hp < p2hp_prev or p2lost > p2lost_prev",
+      "steps": 20,
+      "weight": -0.03
+    },
+    {
+      "id": "jump",
+      "label": "Pulo",
+      "kind": "step",
+      "when": "pressed_Up and p1hp > 0 and p2hp > 0",
+      "weight": -0.02
+    }
+  ],
+  "end": [
+    {
+      "when": "p2lost >= 1 and p2hp == 0 and p1hp > 0 and p2danger == 0 and p2danger_prev == 1",
+      "outcome": "finished"
+    },
+    {
+      "when": "p1lost >= 1 and p1hp == 0 and p1danger == 0 and p1danger_prev == 1",
+      "outcome": "failed"
+    },
+    {
+      "when": "p1lost == 0 and p2lost == 0 and p2lost_prev >= 1 and p2hp_prev == 0 and p1hp_prev > 0",
+      "outcome": "finished"
+    },
+    {
+      "when": "p1lost == 0 and p2lost == 0 and p1lost_prev >= 1 and p1hp_prev == 0",
+      "outcome": "failed"
+    }
+  ],
+  "start_states": [
+    "ki-01-jago.State"
+  ],
+  "evaluation": {
+    "episodes": 4,
+    "max_steps": 4000
+  },
+  "progress": {
+    "value": "p2lost * 120 + 120 - p2hp",
+    "label": "dano no adversário",
+    "max_jump": 121
+  },
+  "campaign": {
+    "levels": [
+      {
+        "name": "Jago",
+        "states": [
+          "ki-01-jago.State"
+        ],
+        "when": "p2char == 0"
+      },
+      {
+        "name": "Sabrewulf",
+        "states": [
+          "ki-02-sabrewulf.State"
+        ],
+        "when": "p2char == 7"
+      },
+      {
+        "name": "Thunder",
+        "states": [
+          "ki-03-thunder.State"
+        ],
+        "when": "p2char == 3"
+      },
+      {
+        "name": "Orchid",
+        "states": [
+          "ki-04-orchid.State"
+        ],
+        "when": "p2char == 8"
+      },
+      {
+        "name": "Glacius",
+        "states": [
+          "ki-05-glacius.State"
+        ],
+        "when": "p2char == 4"
+      },
+      {
+        "name": "Cinder",
+        "states": [
+          "ki-06-cinder.State"
+        ],
+        "when": "p2char == 6"
+      },
+      {
+        "name": "T.J. Combo",
+        "states": [
+          "ki-07-tj-combo.State"
+        ],
+        "when": "p2char == 1"
+      },
+      {
+        "name": "Riptor",
+        "states": [
+          "ki-08-riptor.State"
+        ],
+        "when": "p2char == 9"
+      },
+      {
+        "name": "Spinal",
+        "states": [
+          "ki-09-spinal.State"
+        ],
+        "when": "p2char == 2"
+      },
+      {
+        "name": "Fulgore",
+        "states": [
+          "ki-10-fulgore.State"
+        ],
+        "when": "p2char == 5"
+      },
+      {
+        "name": "Eyedol",
+        "states": [
+          "ki-11-eyedol.State"
+        ],
+        "when": "p2char == 10"
+      }
+    ],
+    "advance": "reached",
+    "review_share": 0.25,
+    "ahead_share": 0,
+    "start_share": 0.35,
+    "checkpoint_every": 0,
+    "follow_live": true,
+    "between": [
+      {
+        "buttons": [],
+        "steps": 1000,
+        "until": "p1hp == 120 and p2hp == 120 and p1lost == 0 and p2lost == 0"
+      }
+    ]
+  },
+  "live": {
+    "from_start": true,
+    "on_loss": [
+      {
+        "buttons": [],
+        "steps": 300,
+        "until": "p1hp == 0 and p2hp == 0 and p1lost == 0 and p2lost == 0"
+      },
+      {
+        "buttons": [
+          "Start",
+          "Y"
+        ],
+        "steps": 150,
+        "every": 8
+      },
+      {
+        "buttons": [],
+        "steps": 500,
+        "until": "p1hp == 120 and p2hp == 120 and p1lost == 0 and p2lost == 0"
+      }
+    ],
+    "intro_state": "ki-boot.State",
+    "intro": [
+      {
+        "buttons": [],
+        "steps": 225
+      },
+      {
+        "buttons": [
+          "Start"
+        ],
+        "steps": 1
+      },
+      {
+        "buttons": [],
+        "steps": 30
+      },
+      {
+        "buttons": [
+          "Start"
+        ],
+        "steps": 1
+      },
+      {
+        "buttons": [],
+        "steps": 30
+      },
+      {
+        "buttons": [
+          "Start"
+        ],
+        "steps": 1
+      },
+      {
+        "buttons": [],
+        "steps": 30
+      },
+      {
+        "buttons": [
+          "Y"
+        ],
+        "steps": 1
+      },
+      {
+        "buttons": [],
+        "steps": 400,
+        "until": "p1hp == 120 and p2hp == 120"
+      }
+    ],
+    "game_over": [
+      {
+        "buttons": [
+          "Start",
+          "Y"
+        ],
+        "steps": 1000,
+        "every": 8,
+        "until": "p1hp == 120 and p2hp == 120 and p1lost == 0 and p2lost == 0"
+      }
+    ]
+  },
+  "moves": [
+    {
+      "name": "Endokuken",
+      "when": "p1move == 77"
+    },
+    {
+      "name": "Tiger Fury",
+      "when": "p1move == 67"
+    },
+    {
+      "name": "Wind Kick",
+      "when": "p1move == 74"
+    },
+    {
+      "name": "Laser Blade",
+      "when": "p1move == 81"
+    },
+    {
+      "name": "Finalização",
+      "when": "p2lost >= 1 and p2hp == 0 and p2danger == 0 and p2danger_prev == 1 and danger_left_prev > 0",
+      "kind": "finisher"
+    }
+  ],
+  "combo": {
+    "dealt": "p2lost * 120 + 120 - p2hp",
+    "gap": 4,
+    "min_hits": 2,
+    "taken": "p1lost * 120 + 120 - p1hp"
+  }
+}

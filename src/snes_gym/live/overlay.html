@@ -20,6 +20,7 @@
     --pad-b: #e8b60f;
     --pad-x: #3150b3;
     --pad-y: #1c9653;
+    --mix: #3ec7c2;
   }
   * { box-sizing: border-box; margin: 0; }
   html, body { width: 1920px; height: 1080px; overflow: hidden; }
@@ -44,23 +45,32 @@
 
   .below { display: flex; gap: 20px; height: 100px; }
   .cap { display: flex; align-items: center; gap: 12px; height: 16px; font-size: 12.5px; line-height: 16px; color: var(--muted); white-space: nowrap; }
-  .cap .next { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; color: var(--yellow); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .cap .next svg { width: 14px; height: 14px; flex: none; }
   .sees { width: 192px; height: 168px; display: block; border-radius: 6px; background: #0e1014; image-rendering: pixelated; box-shadow: 0 0 0 2px var(--yellow); }
-  .farm { flex: none; }
-  .farm[hidden] { display: none; }
-  .farm .tiles { position: relative; }
-  .farm .roles { position: absolute; left: 0; bottom: 0; display: flex; gap: 6px; pointer-events: none; }
-  .farm .roles span { width: 96px; padding: 2px 0; border-radius: 0 0 4px 4px; background: rgba(14, 16, 20, .78); color: var(--ink); font-size: 12px; font-weight: 600; line-height: 14px; text-align: center; }
-  .farm .roles span:empty { visibility: hidden; }
-  .farm .roles span.persona { background: var(--tint); color: #15171d; }
-  .farm img { height: 84px; display: block; object-fit: cover; object-position: left; mask-size: 100% 100%; -webkit-mask-size: 100% 100%; }
   .score { flex: 1; display: grid; grid-template-columns: 1.15fr repeat(6, minmax(0, 1fr)); align-items: center; gap: 6px; min-width: 0; }
   .score .total { min-width: 0; padding: 4px 0; }
   .score .total .n, .term .n { display: flex; align-items: flex-end; height: 36px; font-size: 15px; line-height: 18px; color: var(--muted); overflow: hidden; overflow-wrap: anywhere; }
   .score .total b { display: block; font-size: 30px; line-height: 1.1; color: var(--yellow); }
   .term { min-width: 0; display: flex; flex-direction: column; padding: 4px; border-radius: 5px; transition: background .25s; }
   .term.now { background: #20232d; }
+  .score.solo { flex: none; width: 230px; display: flex; align-items: center; padding-right: 20px; border-right: 1px solid var(--line); }
+  .score.solo .total b { font-size: 52px; line-height: 1; }
+  .score.solo .why, .moves .why { display: block; margin-top: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .why i { font-style: normal; font-weight: 600; }
+  .moves { flex: 1; min-width: 0; display: flex; gap: 20px; align-items: center; }
+  .moves[hidden] { display: none; }
+  .moves .list { flex: 1; min-width: 0; }
+  .moves .n { display: block; height: 22px; font-size: 15px; color: var(--muted); }
+  .moves .chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 66px; overflow: hidden; }
+  .moves .special { height: 28px; padding: 0 10px; font-size: 14px; }
+  .moves .combo { flex: none; width: 150px; padding-left: 20px; border-left: 1px solid var(--line); }
+  .moves .combo b { display: block; font-size: 30px; line-height: 1.1; color: var(--ink); white-space: nowrap; }
+  .moves .combo b.gain { color: var(--green); }
+  .tally { flex: none; width: 300px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; gap: 6px; padding-left: 20px; border-left: 1px solid var(--line); }
+  .tally .n { display: flex; align-items: flex-end; height: 36px; font-size: 15px; line-height: 18px; color: var(--muted); }
+  .tally b { display: block; font-size: 30px; line-height: 1.1; color: var(--ink); white-space: nowrap; }
+  .tally b.gain { color: var(--green); } .tally b.loss { color: var(--red); }
+  .tally b.streak { font-size: 19px; line-height: 33px; }
+  .tally .hard { grid-column: 1 / -1; font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .term b { font-size: 24px; line-height: 1.15; color: var(--dim); white-space: nowrap; }
   .term b.gain { color: var(--green); } .term b.loss { color: var(--red); }
 
@@ -80,12 +90,8 @@
   #clockText { font-variant-numeric: tabular-nums; }
   .badge.best { color: var(--yellow); background: rgba(242, 194, 48, .13); }
   .badge.best svg { color: var(--yellow); }
-  .live { position: absolute; left: 24px; top: 24px; display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 6px; background: #f0102e; color: #fff; font-size: 18px; font-weight: 700; letter-spacing: .02em; }
-  .live i { width: 10px; height: 10px; border-radius: 50%; background: #fff; animation: pulse 2s ease-in-out infinite; }
-  @keyframes pulse { 50% { opacity: .35; } }
-  body.lost .live { display: none; }
   .title { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
-  h1 { font-weight: 700; font-size: 44px; line-height: 1.05; }
+  h1 { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; font-weight: 700; font-size: 44px; line-height: 1.05; }
   .platform { display: flex; align-items: center; gap: 10px; flex: none; padding: 4px 14px 4px 6px; border-radius: 8px; background: #20232d; }
   .platform svg { width: 54px; height: 57px; display: block; image-rendering: pixelated; }
   .platform b { display: block; font-size: 22px; font-weight: 700; line-height: 1; letter-spacing: .04em; }
@@ -100,25 +106,15 @@
   .aim[hidden] { display: none; }
   .mind { margin-top: 12px; display: grid; grid-template-columns: 192px minmax(0, 1fr); gap: 28px; align-items: center; }
   .pick { display: flex; align-items: center; gap: 12px; margin-top: 14px; min-width: 0; }
-  .pick .name { font-size: 30px; font-weight: 600; line-height: 1.1; color: var(--ink); }
-  .mood { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 30px; font-weight: 600; line-height: 1; color: var(--yellow); }
-  .mood svg { width: 22px; height: 22px; flex: none; fill: currentColor; }
-  .mood.gain { color: var(--green); } .mood.loss { color: var(--red); }
-  .ghost { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; white-space: nowrap; }
-  .ghost span { font-size: 14px; color: var(--muted); }
-  .ghost b { font-size: 24px; font-weight: 700; line-height: 1; color: var(--yellow); }
-  .ghost b.gain { color: var(--green); } .ghost b.loss { color: var(--red); }
-  .deaths { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }
-  .heat { height: 14px; border-radius: 7px; overflow: hidden; background: #20232d; display: flex; }
-  .heat i { flex: 1; }
+  .stance { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 30px; font-weight: 600; line-height: 1; color: var(--yellow); }
+  .stance svg { width: 22px; height: 22px; flex: none; fill: currentColor; }
+  .stance.gain { color: var(--green); } .stance.loss { color: var(--red); } .stance.calm { color: var(--ink); }
   .alts { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
   .alt { display: grid; grid-template-columns: 160px minmax(0, 1fr) 44px; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
-  .alt span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .alt span:first-child { white-space: nowrap; overflow: hidden; }
   .alt span:last-child { text-align: right; }
   .alt i { display: block; height: 6px; border-radius: 3px; background: #20232d; overflow: hidden; }
   .alt i b { display: block; height: 100%; background: var(--muted); }
-  .ghost[hidden], .deaths[hidden] { display: none; }
-  .think header { display: flex; justify-content: space-between; align-items: baseline; }
   .keys { display: flex; gap: 6px; align-items: center; }
   .key { width: 28px; height: 28px; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: #fff; }
   .key.dir { border-radius: 6px; background: #2c2f3a; }
@@ -128,15 +124,44 @@
   .key.X { background: var(--pad-x); } .key.Y { background: var(--pad-y); }
   .key.mid { width: 34px; height: 14px; border-radius: 7px; background: #4a4e5c; }
   .key.idle { border-radius: 6px; box-shadow: inset 0 0 0 2px #2c2f3a; }
+  .deaths { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }
+  .heat { height: 14px; border-radius: 7px; overflow: hidden; background: #20232d; display: flex; }
+  .heat i { flex: 1; }
+  .deaths[hidden] { display: none; }
+  .think header { display: flex; justify-content: space-between; align-items: baseline; }
   .gain { color: var(--green); } .loss { color: var(--red); }
 
-  .evolution { margin-top: 18px; }
-  .evolution header { display: flex; justify-content: space-between; align-items: baseline; }
+  .specials { display: flex; gap: 8px; margin-top: 16px; }
+  .specials[hidden] { display: none; }
+  .special { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 15px; background: #20232d; font-size: 15px; font-weight: 600; line-height: 1; white-space: nowrap; color: var(--ink); }
+  .special b { color: var(--yellow); font-weight: 700; }
+  .special.locked { background: transparent; color: var(--dim); box-shadow: inset 0 0 0 1px var(--line); }
+  .special svg { width: 13px; height: 13px; flex: none; }
+  .ladder { margin-top: 14px; }
+  .ladder[hidden] { display: none; }
+  .ladder .cap { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; color: var(--muted); }
+  .ladder .cap b { color: var(--ink); font-weight: 600; }
+  .rungs { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; margin-top: 8px; }
+  .rung { min-width: 0; display: flex; flex-direction: column; gap: 5px; padding: 5px 1px 6px; border-radius: 5px; background: #1b1e26; }
+  .rung span { font-size: 11.5px; line-height: 13px; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rung i { display: block; height: 4px; border-radius: 2px; background: #2c2f3a; overflow: hidden; }
+  .rung i b { display: block; height: 100%; background: var(--green); }
+  .rung.wall span { color: var(--red); font-weight: 600; }
+  .rung.now { box-shadow: inset 0 0 0 2px var(--yellow); }
+  .rung.now span { color: var(--ink); font-weight: 600; }
+  .rung em { font-style: normal; font-size: 11px; line-height: 12px; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
+  .rung.now em { color: var(--yellow); font-weight: 600; }
+  .rung.next { opacity: .45; }
+  .lower { margin-top: 18px; display: grid; grid-template-columns: 1.3fr 1fr; gap: 24px; }
+  .evolution header, .brain header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; }
+  .brain svg { display: block; width: 100%; height: auto; margin-top: 6px; font-family: "Inter", "Segoe UI", sans-serif; }
+  .brain svg .out { font-size: 14px; fill: var(--muted); }
+  .brain svg .out.chosen { fill: var(--ink); font-weight: 600; }
+  .brain svg .axis { font-size: 14px; fill: var(--dim); }
   .evolution header span { color: var(--muted); font-size: 18px; }
   .evolution header span b { margin-right: 8px; font-size: 30px; font-weight: 700; color: var(--ink); }
   .evolution svg { display: block; width: 100%; height: auto; margin-top: 6px; overflow: visible; font-family: "Inter", "Segoe UI", sans-serif; }
   .evolution svg .val { font-size: 17px; font-weight: 600; fill: var(--ink); }
-  .evolution svg .val.first { fill: var(--muted); font-weight: 500; }
   .evolution svg .axis { font-size: 14px; fill: var(--dim); }
 
   .pad { margin: auto 0; padding: 16px 0; display: flex; justify-content: center; }
@@ -171,15 +196,15 @@
   <div class="screen">
     <img id="frame" alt="">
     <div class="waiting" id="waiting">Abrindo o jogo</div>
-    <span class="live"><i></i>Ao vivo</span>
     <div class="goal" id="goal" hidden><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="5.5" r="3"/><path d="M2.5 14.5a5.5 5.5 0 0 1 11 0"/></svg><span id="goalText"></span><i><b id="goalBar"></b></i></div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <div class="notice" id="notice" role="status" aria-live="polite" hidden><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8 14.6 13.6H1.4z"/><path d="M8 6.2v3.4M8 11.6v.1"/></svg><span id="noticeText"></span></div>
     <div class="banner" id="banner" role="status" aria-live="polite"><b id="bannerTitle"></b><span id="bannerText"></span></div>
   </div>
   <div class="below">
-    <div class="farm" id="farm" hidden><div class="cap" id="farmCap"></div><div class="tiles"><img id="shots" alt="Os emuladores do treino jogando agora"><div class="roles" id="roles"></div></div></div>
     <div class="score" id="score"></div>
+    <div class="moves" id="moves" hidden></div>
+    <div class="tally" id="tally"></div>
   </div>
 </section>
 
@@ -194,7 +219,7 @@
 
   <div class="group now">
   <div class="kicker now-row"><div class="badges" id="attempt"></div></div>
-  <div class="distance"><b class="display" id="progress">0</b><span id="best"></span><div class="corner"><div class="ghost" id="ghost" hidden><span>contra o recorde neste ponto</span><b class="display" id="ghostDelta"></b></div><div class="tags"><div class="badge" id="won" hidden></div><div class="badge best" id="recordBadge" hidden></div></div></div></div>
+  <div class="distance"><b class="display" id="progress">0</b><span id="best"></span><div class="corner"><div class="tags"><div class="badge" id="won" hidden></div><div class="badge best" id="recordBadge" hidden></div></div></div></div>
   <div class="deaths" id="deaths" hidden><div class="heat" id="heat"></div></div>
 
   <div class="think">
@@ -206,6 +231,7 @@
       </div>
       <div id="choices"></div>
     </div>
+    <div class="specials" id="specials" hidden></div>
   </div>
 
   <div class="pad"><!-- pad:begin --><svg viewBox="0 0 200 88" shape-rendering="crispEdges" role="img" aria-label="Controle com os botões que a IA aperta"><g data-b="L"><g class="up"><path fill="#e2e2e6" d="M39 0h13v1h-13zM34 1h5v1h-5zM52 1h5v1h-5zM31 2h3v1h-3zM57 2h3v1h-3zM28 3h3v1h-3zM26 4h2v1h-2zM24 5h2v1h-2zM23 6h1v1h-1zM21 7h2v1h-2zM20 8h1v1h-1zM18 9h2v1h-2zM17 10h1v1h-1z"/><path fill="#cfcfd3" d="M39 1h13v1h-13zM34 2h11v1h-11zM46 2h11v1h-11zM31 3h5v1h-5zM55 3h5v1h-5zM28 4h5v1h-5zM58 4h2v1h-2zM26 5h4v1h-4zM24 6h4v1h-4zM23 7h3v1h-3zM21 8h3v1h-3zM20 9h3v1h-3zM18 10h3v1h-3z"/></g><g class="dn"><path fill="#f2c23055" d="M25 0h4v1h-4zM62 0h1v1h-1zM23 1h3v1h-3zM62 1h1v1h-1zM21 2h3v1h-3zM20 3h2v1h-2zM18 4h3v1h-3zM17 5h2v1h-2zM15 6h3v1h-3zM14 7h2v1h-2zM14 8h1v1h-1zM14 9h1v1h-1zM14 10h1v1h-1zM14 11h1v1h-1zM14 12h1v1h-1zM14 13h4v1h-4z"/><path fill="#f2c230" d="M29 0h4v1h-4zM58 0h4v1h-4zM26 1h4v1h-4zM39 1h6v1h-6zM46 1h6v1h-6zM61 1h1v1h-1zM24 2h3v1h-3zM34 2h2v1h-2zM55 2h2v1h-2zM22 3h3v1h-3zM31 3h2v1h-2zM58 3h1v1h-1zM21 4h2v1h-2zM28 4h2v1h-2zM19 5h3v1h-3zM26 5h2v1h-2zM18 6h2v1h-2zM24 6h2v1h-2zM16 7h3v1h-3zM23 7h1v1h-1zM15 8h2v1h-2zM21 8h2v1h-2zM15 9h1v1h-1zM20 9h1v1h-1zM15 10h1v1h-1zM15 11h1v1h-1zM15 12h4v1h-4z"/><path fill="#ffe27a" d="M33 0h6v1h-6zM52 0h6v1h-6zM30 1h4v1h-4zM57 1h4v1h-4zM27 2h4v1h-4zM25 3h3v1h-3zM23 4h3v1h-3zM22 5h2v1h-2zM20 6h3v1h-3zM19 7h2v1h-2zM17 8h3v1h-3zM16 9h2v1h-2zM16 10h1v1h-1zM16 11h4v1h-4z"/><path fill="#ffe680" d="M39 0h13v1h-13zM34 1h5v1h-5zM52 1h5v1h-5zM31 2h3v1h-3zM57 2h3v1h-3zM28 3h3v1h-3zM26 4h2v1h-2zM24 5h2v1h-2zM23 6h1v1h-1zM21 7h2v1h-2zM20 8h1v1h-1zM18 9h2v1h-2zM17 10h1v1h-1z"/><path fill="#b88a10" d="M45 1h1v1h-1zM36 2h9v1h-9zM46 2h9v1h-9zM33 3h3v1h-3zM55 3h3v1h-3zM59 3h1v1h-1zM30 4h3v1h-3zM58 4h2v1h-2zM28 5h2v1h-2zM26 6h2v1h-2zM24 7h2v1h-2zM23 8h1v1h-1zM21 9h2v1h-2zM18 10h3v1h-3z"/></g></g><g data-b="R"><g class="up"><path fill="#e2e2e6" d="M149 0h13v1h-13zM144 1h5v1h-5zM162 1h5v1h-5zM141 2h3v1h-3zM167 2h3v1h-3zM141 3h1v1h-1zM170 3h3v1h-3zM173 4h2v1h-2zM175 5h2v1h-2zM177 6h1v1h-1zM178 7h2v1h-2zM180 8h1v1h-1zM181 9h2v1h-2zM183 10h1v1h-1z"/><path fill="#cfcfd3" d="M149 1h13v1h-13zM144 2h11v1h-11zM156 2h11v1h-11zM142 3h4v1h-4zM165 3h5v1h-5zM141 4h2v1h-2zM168 4h5v1h-5zM171 5h4v1h-4zM173 6h4v1h-4zM175 7h3v1h-3zM177 8h3v1h-3zM178 9h3v1h-3zM180 10h3v1h-3z"/></g><g class="dn"><path fill="#f2c23055" d="M138 0h1v1h-1zM172 0h4v1h-4zM138 1h1v1h-1zM175 1h3v1h-3zM177 2h3v1h-3zM179 3h2v1h-2zM180 4h3v1h-3zM182 5h2v1h-2zM183 6h3v1h-3zM185 7h2v1h-2zM186 8h1v1h-1zM186 9h1v1h-1zM186 10h1v1h-1zM186 11h1v1h-1zM186 12h1v1h-1zM183 13h4v1h-4z"/><path fill="#f2c230" d="M139 0h4v1h-4zM168 0h4v1h-4zM139 1h1v1h-1zM149 1h6v1h-6zM156 1h6v1h-6zM171 1h4v1h-4zM144 2h2v1h-2zM165 2h2v1h-2zM174 2h3v1h-3zM142 3h1v1h-1zM168 3h2v1h-2zM176 3h3v1h-3zM171 4h2v1h-2zM178 4h2v1h-2zM173 5h2v1h-2zM179 5h3v1h-3zM175 6h2v1h-2zM181 6h2v1h-2zM177 7h1v1h-1zM182 7h3v1h-3zM178 8h2v1h-2zM184 8h2v1h-2zM180 9h1v1h-1zM185 9h1v1h-1zM185 10h1v1h-1zM185 11h1v1h-1zM182 12h4v1h-4z"/><path fill="#ffe27a" d="M143 0h6v1h-6zM162 0h6v1h-6zM140 1h4v1h-4zM167 1h4v1h-4zM170 2h4v1h-4zM173 3h3v1h-3zM175 4h3v1h-3zM177 5h2v1h-2zM178 6h3v1h-3zM180 7h2v1h-2zM181 8h3v1h-3zM183 9h2v1h-2zM184 10h1v1h-1zM181 11h4v1h-4z"/><path fill="#ffe680" d="M149 0h13v1h-13zM144 1h5v1h-5zM162 1h5v1h-5zM141 2h3v1h-3zM167 2h3v1h-3zM141 3h1v1h-1zM170 3h3v1h-3zM173 4h2v1h-2zM175 5h2v1h-2zM177 6h1v1h-1zM178 7h2v1h-2zM180 8h1v1h-1zM181 9h2v1h-2zM183 10h1v1h-1z"/><path fill="#b88a10" d="M155 1h1v1h-1zM146 2h9v1h-9zM156 2h9v1h-9zM143 3h3v1h-3zM165 3h3v1h-3zM141 4h2v1h-2zM168 4h3v1h-3zM171 5h2v1h-2zM173 6h2v1h-2zM175 7h2v1h-2zM177 8h1v1h-1zM178 9h2v1h-2zM180 10h3v1h-3z"/></g></g><path fill="#d8d8dc" d="M45 2h111v1h-111zM36 3h9v1h-9zM156 3h9v1h-9zM33 4h3v1h-3zM165 4h3v1h-3zM30 5h3v1h-3zM168 5h3v1h-3zM28 6h2v1h-2zM171 6h2v1h-2zM26 7h2v1h-2zM173 7h2v1h-2zM24 8h2v1h-2zM175 8h2v1h-2zM23 9h1v1h-1zM177 9h1v1h-1zM21 10h2v1h-2zM178 10h2v1h-2zM20 11h1v1h-1zM180 11h1v1h-1zM19 12h1v1h-1zM181 12h1v1h-1zM18 13h1v1h-1zM182 13h1v1h-1zM17 14h1v1h-1zM183 14h1v1h-1zM16 15h1v1h-1zM184 15h1v1h-1zM15 16h1v1h-1zM185 16h1v1h-1zM14 17h1v1h-1zM186 17h1v1h-1zM13 18h1v1h-1zM187 18h1v1h-1zM12 19h1v1h-1zM188 19h1v1h-1zM11 21h1v1h-1zM189 21h1v1h-1zM10 22h1v1h-1zM190 22h1v1h-1zM9 24h1v1h-1zM191 24h1v1h-1zM8 26h1v1h-1zM192 26h1v1h-1zM7 28h1v1h-1zM193 28h1v1h-1zM6 31h1v1h-1zM194 31h1v1h-1zM5 34h1v1h-1zM195 34h1v1h-1z"/><path fill="#c6c6ca" d="M45 3h111v1h-111zM36 4h129v1h-129zM33 5h122v1h-122zM156 5h12v1h-12zM30 6h117v1h-117zM164 6h7v1h-7zM28 7h115v1h-115zM168 7h5v1h-5zM26 8h115v1h-115zM170 8h5v1h-5zM24 9h115v1h-115zM172 9h5v1h-5zM23 10h114v1h-114zM174 10h4v1h-4zM21 11h114v1h-114zM176 11h4v1h-4zM20 12h114v1h-114zM177 12h4v1h-4zM19 13h114v1h-114zM178 13h4v1h-4zM18 14h113v1h-113zM180 14h3v1h-3zM17 15h113v1h-113zM181 15h3v1h-3zM16 16h113v1h-113zM182 16h3v1h-3zM15 17h113v1h-113zM183 17h3v1h-3zM14 18h113v1h-113zM184 18h3v1h-3zM13 19h114v1h-114zM184 19h4v1h-4zM12 20h114v1h-114zM185 20h4v1h-4zM12 21h113v1h-113zM186 21h3v1h-3zM11 22h113v1h-113zM187 22h3v1h-3zM10 23h31v1h-31zM42 23h82v1h-82zM187 23h4v1h-4zM10 24h25v1h-25zM41 24h1v1h-1zM48 24h75v1h-75zM188 24h3v1h-3zM9 25h24v1h-24zM36 25h11v1h-11zM50 25h73v1h-73zM188 25h4v1h-4zM9 26h22v1h-22zM33 26h17v1h-17zM52 26h70v1h-70zM189 26h3v1h-3zM8 27h22v1h-22zM32 27h19v1h-19zM53 27h69v1h-69zM189 27h4v1h-4zM8 28h21v1h-21zM30 28h7v1h-7zM46 28h7v1h-7zM54 28h67v1h-67zM190 28h3v1h-3zM7 29h21v1h-21zM29 29h7v1h-7zM47 29h7v1h-7zM55 29h66v1h-66zM190 29h4v1h-4zM7 30h20v1h-20zM28 30h8v1h-8zM47 30h8v1h-8zM56 30h64v1h-64zM191 30h3v1h-3zM7 31h19v1h-19zM27 31h9v1h-9zM47 31h9v1h-9zM57 31h63v1h-63zM191 31h3v1h-3zM6 32h19v1h-19zM27 32h9v1h-9zM47 32h9v1h-9zM58 32h62v1h-62zM191 32h4v1h-4zM6 33h19v1h-19zM26 33h10v1h-10zM47 33h10v1h-10zM58 33h62v1h-62zM191 33h4v1h-4zM6 34h18v1h-18zM25 34h11v1h-11zM47 34h11v1h-11zM59 34h60v1h-60zM192 34h3v1h-3zM5 35h19v1h-19zM25 35h11v1h-11zM47 35h11v1h-11zM59 35h60v1h-60zM192 35h4v1h-4zM5 36h18v1h-18zM25 36h11v1h-11zM47 36h11v1h-11zM60 36h59v1h-59zM192 36h4v1h-4zM5 37h18v1h-18zM24 37h4v1h-4zM55 37h4v1h-4zM60 37h59v1h-59zM192 37h4v1h-4zM5 38h18v1h-18zM24 38h3v1h-3zM56 38h3v1h-3zM60 38h59v1h-59zM192 38h4v1h-4zM5 39h18v1h-18zM24 39h3v1h-3zM56 39h3v1h-3zM60 39h59v1h-59zM192 39h4v1h-4zM5 40h18v1h-18zM24 40h3v1h-3zM56 40h3v1h-3zM60 40h59v1h-59zM192 40h4v1h-4zM5 41h18v1h-18zM24 41h3v1h-3zM56 41h3v1h-3zM60 41h59v1h-59zM192 41h4v1h-4zM5 42h17v1h-17zM23 42h4v1h-4zM56 42h4v1h-4zM61 42h57v1h-57zM193 42h3v1h-3zM5 43h18v1h-18zM24 43h3v1h-3zM56 43h3v1h-3zM60 43h59v1h-59zM192 43h4v1h-4zM6 44h17v1h-17zM24 44h3v1h-3zM56 44h3v1h-3zM60 44h59v1h-59zM192 44h3v1h-3zM6 45h17v1h-17zM24 45h3v1h-3zM56 45h3v1h-3zM60 45h59v1h-59zM192 45h3v1h-3zM6 46h17v1h-17zM24 46h3v1h-3zM56 46h3v1h-3zM60 46h59v1h-59zM192 46h3v1h-3zM6 47h17v1h-17zM24 47h4v1h-4zM55 47h4v1h-4zM60 47h59v1h-59zM192 47h3v1h-3zM6 48h17v1h-17zM25 48h11v1h-11zM47 48h11v1h-11zM60 48h59v1h-59zM192 48h3v1h-3zM6 49h18v1h-18zM25 49h11v1h-11zM47 49h11v1h-11zM59 49h60v1h-60zM192 49h3v1h-3zM6 50h18v1h-18zM25 50h11v1h-11zM47 50h11v1h-11zM59 50h60v1h-60zM192 50h3v1h-3zM6 51h19v1h-19zM26 51h10v1h-10zM47 51h10v1h-10zM58 51h62v1h-62zM191 51h4v1h-4zM6 52h19v1h-19zM27 52h9v1h-9zM47 52h9v1h-9zM58 52h62v1h-62zM191 52h4v1h-4zM7 53h19v1h-19zM27 53h9v1h-9zM47 53h9v1h-9zM57 53h63v1h-63zM191 53h3v1h-3zM7 54h20v1h-20zM28 54h8v1h-8zM47 54h8v1h-8zM56 54h64v1h-64zM191 54h3v1h-3zM7 55h21v1h-21zM29 55h7v1h-7zM47 55h7v1h-7zM55 55h66v1h-66zM190 55h4v1h-4zM8 56h21v1h-21zM30 56h7v1h-7zM46 56h7v1h-7zM54 56h67v1h-67zM190 56h3v1h-3zM8 57h22v1h-22zM32 57h19v1h-19zM53 57h69v1h-69zM189 57h4v1h-4zM8 58h23v1h-23zM33 58h17v1h-17zM52 58h70v1h-70zM189 58h4v1h-4zM9 59h24v1h-24zM36 59h11v1h-11zM50 59h73v1h-73zM188 59h4v1h-4zM9 60h26v1h-26zM41 60h1v1h-1zM48 60h75v1h-75zM188 60h4v1h-4zM10 61h31v1h-31zM42 61h82v1h-82zM187 61h4v1h-4zM10 62h114v1h-114zM187 62h4v1h-4zM11 63h114v1h-114zM186 63h4v1h-4zM12 64h114v1h-114zM185 64h4v1h-4zM12 65h115v1h-115zM184 65h5v1h-5zM13 66h114v1h-114zM184 66h4v1h-4zM14 67h114v1h-114zM183 67h4v1h-4zM15 68h114v1h-114zM182 68h4v1h-4zM16 69h114v1h-114zM181 69h4v1h-4zM17 70h114v1h-114zM180 70h4v1h-4zM18 71h115v1h-115zM178 71h5v1h-5zM19 72h115v1h-115zM177 72h5v1h-5zM20 73h115v1h-115zM176 73h5v1h-5zM21 74h116v1h-116zM174 74h6v1h-6zM23 75h116v1h-116zM172 75h6v1h-6zM24 76h58v1h-58zM119 76h22v1h-22zM170 76h7v1h-7zM26 77h47v1h-47zM128 77h15v1h-15zM168 77h7v1h-7zM28 78h39v1h-39zM134 78h13v1h-13zM164 78h9v1h-9zM30 79h31v1h-31zM140 79h15v1h-15zM156 79h15v1h-15zM33 80h25v1h-25zM143 80h25v1h-25zM36 81h19v1h-19zM146 81h19v1h-19zM45 82h1v1h-1zM155 82h1v1h-1z"/><path fill="#6a6a72" d="M155 5h1v1h-1zM147 6h8v1h-8zM156 6h8v1h-8zM143 7h4v1h-4zM164 7h4v1h-4zM141 8h2v1h-2zM168 8h2v1h-2zM139 9h2v1h-2zM170 9h2v1h-2zM137 10h2v1h-2zM172 10h2v1h-2zM135 11h2v1h-2zM174 11h2v1h-2zM134 12h1v1h-1zM176 12h1v1h-1zM133 13h1v1h-1zM177 13h1v1h-1zM131 14h2v1h-2zM178 14h2v1h-2zM130 15h1v1h-1zM180 15h1v1h-1zM129 16h1v1h-1zM181 16h1v1h-1zM128 17h1v1h-1zM182 17h1v1h-1zM127 18h1v1h-1zM183 18h1v1h-1zM127 19h1v1h-1zM126 20h1v1h-1zM184 20h1v1h-1zM125 21h1v1h-1zM185 21h1v1h-1zM124 22h1v1h-1zM186 22h1v1h-1zM124 23h1v1h-1zM123 24h1v1h-1zM187 24h1v1h-1zM123 25h1v1h-1zM122 26h1v1h-1zM188 26h1v1h-1zM122 27h1v1h-1zM121 28h1v1h-1zM189 28h1v1h-1zM121 29h1v1h-1zM120 30h1v1h-1zM190 30h1v1h-1zM120 31h1v1h-1zM119 34h1v1h-1zM191 34h1v1h-1zM119 35h1v1h-1zM118 42h1v1h-1zM192 42h1v1h-1z"/><path fill="#7a7a82" d="M155 6h1v1h-1zM147 7h17v1h-17zM143 8h25v1h-25zM141 9h29v1h-29zM139 10h33v1h-33zM137 11h37v1h-37zM135 12h41v1h-41zM134 13h43v1h-43zM133 14h33v1h-33zM167 14h1v1h-1zM169 14h9v1h-9zM131 15h35v1h-35zM167 15h1v1h-1zM169 15h11v1h-11zM130 16h37v1h-37zM168 16h13v1h-13zM129 17h37v1h-37zM167 17h1v1h-1zM169 17h13v1h-13zM128 18h38v1h-38zM167 18h1v1h-1zM169 18h14v1h-14zM128 19h24v1h-24zM159 19h25v1h-25zM127 20h23v1h-23zM161 20h23v1h-23zM126 21h23v1h-23zM162 21h23v1h-23zM125 22h23v1h-23zM163 22h23v1h-23zM125 23h21v1h-21zM164 23h23v1h-23zM124 24h21v1h-21zM164 24h23v1h-23zM124 25h20v1h-20zM165 25h23v1h-23zM123 26h20v1h-20zM165 26h23v1h-23zM123 27h18v1h-18zM165 27h24v1h-24zM122 28h18v1h-18zM165 28h19v1h-19zM185 28h4v1h-4zM122 29h17v1h-17zM165 29h18v1h-18zM184 29h1v1h-1zM186 29h4v1h-4zM121 30h16v1h-16zM165 30h18v1h-18zM186 30h4v1h-4zM121 31h15v1h-15zM165 31h18v1h-18zM184 31h1v1h-1zM186 31h5v1h-5zM120 32h15v1h-15zM164 32h19v1h-19zM184 32h1v1h-1zM186 32h5v1h-5zM120 33h14v1h-14zM164 33h6v1h-6zM177 33h14v1h-14zM120 34h12v1h-12zM163 34h5v1h-5zM179 34h12v1h-12zM120 35h11v1h-11zM162 35h5v1h-5zM180 35h12v1h-12zM119 36h11v1h-11zM161 36h5v1h-5zM181 36h11v1h-11zM119 37h10v1h-10zM159 37h5v1h-5zM182 37h10v1h-10zM119 38h10v1h-10zM158 38h5v1h-5zM182 38h10v1h-10zM119 39h9v1h-9zM157 39h5v1h-5zM183 39h9v1h-9zM119 40h9v1h-9zM156 40h5v1h-5zM183 40h9v1h-9zM119 41h9v1h-9zM154 41h5v1h-5zM183 41h9v1h-9zM119 42h9v1h-9zM153 42h5v1h-5zM183 42h9v1h-9zM119 43h9v1h-9zM152 43h5v1h-5zM183 43h9v1h-9zM119 44h9v1h-9zM150 44h5v1h-5zM183 44h9v1h-9zM119 45h9v1h-9zM149 45h5v1h-5zM183 45h9v1h-9zM119 46h10v1h-10zM148 46h5v1h-5zM182 46h10v1h-10zM119 47h10v1h-10zM147 47h5v1h-5zM182 47h10v1h-10zM119 48h11v1h-11zM145 48h5v1h-5zM181 48h11v1h-11zM119 49h6v1h-6zM126 49h1v1h-1zM128 49h3v1h-3zM144 49h5v1h-5zM180 49h12v1h-12zM120 50h5v1h-5zM126 50h1v1h-1zM128 50h4v1h-4zM143 50h5v1h-5zM179 50h12v1h-12zM120 51h6v1h-6zM127 51h7v1h-7zM141 51h6v1h-6zM177 51h14v1h-14zM120 52h6v1h-6zM127 52h20v1h-20zM176 52h15v1h-15zM120 53h6v1h-6zM127 53h19v1h-19zM175 53h16v1h-16zM121 54h25v1h-25zM174 54h16v1h-16zM121 55h25v1h-25zM172 55h18v1h-18zM122 56h24v1h-24zM171 56h18v1h-18zM122 57h24v1h-24zM170 57h19v1h-19zM123 58h23v1h-23zM168 58h20v1h-20zM123 59h23v1h-23zM167 59h21v1h-21zM124 60h23v1h-23zM166 60h21v1h-21zM124 61h23v1h-23zM165 61h22v1h-22zM125 62h23v1h-23zM163 62h23v1h-23zM126 63h23v1h-23zM162 63h23v1h-23zM127 64h15v1h-15zM144 64h6v1h-6zM161 64h23v1h-23zM127 65h15v1h-15zM143 65h1v1h-1zM145 65h7v1h-7zM159 65h25v1h-25zM128 66h14v1h-14zM144 66h39v1h-39zM129 67h13v1h-13zM143 67h1v1h-1zM145 67h37v1h-37zM130 68h12v1h-12zM144 68h37v1h-37zM131 69h49v1h-49zM133 70h45v1h-45zM134 71h43v1h-43zM135 72h41v1h-41zM137 73h37v1h-37zM139 74h33v1h-33zM141 75h29v1h-29zM143 76h25v1h-25zM147 77h17v1h-17zM155 78h1v1h-1z"/><path fill="#d6d6da" d="M166 14h1v1h-1zM168 14h1v1h-1zM166 15h1v1h-1zM168 15h1v1h-1zM167 16h1v1h-1zM166 17h1v1h-1zM168 17h1v1h-1zM166 18h1v1h-1zM168 18h1v1h-1zM184 28h1v1h-1zM183 29h1v1h-1zM185 29h1v1h-1zM183 30h3v1h-3zM183 31h1v1h-1zM185 31h1v1h-1zM183 32h1v1h-1zM185 32h1v1h-1zM125 49h1v1h-1zM127 49h1v1h-1zM125 50h1v1h-1zM127 50h1v1h-1zM126 51h1v1h-1zM126 52h1v1h-1zM126 53h1v1h-1zM142 64h2v1h-2zM142 65h1v1h-1zM144 65h1v1h-1zM142 66h2v1h-2zM142 67h1v1h-1zM144 67h1v1h-1zM142 68h2v1h-2z"/><path fill="#85858d" d="M152 19h7v1h-7zM150 20h2v1h-2zM159 20h2v1h-2zM149 21h1v1h-1zM161 21h1v1h-1zM148 22h1v1h-1zM162 22h1v1h-1zM146 23h2v1h-2zM163 23h1v1h-1zM145 24h1v1h-1zM144 25h1v1h-1zM164 25h1v1h-1zM143 26h1v1h-1zM141 27h2v1h-2zM140 28h1v1h-1zM139 29h1v1h-1zM137 30h2v1h-2zM136 31h1v1h-1zM135 32h1v1h-1zM134 33h1v1h-1zM170 33h7v1h-7zM132 34h2v1h-2zM168 34h2v1h-2zM177 34h2v1h-2zM131 35h1v1h-1zM167 35h1v1h-1zM179 35h1v1h-1zM130 36h1v1h-1zM166 36h1v1h-1zM180 36h1v1h-1zM129 37h1v1h-1zM164 37h2v1h-2zM181 37h1v1h-1zM129 38h1v1h-1zM163 38h1v1h-1zM128 39h1v1h-1zM162 39h1v1h-1zM182 39h1v1h-1zM128 40h1v1h-1zM161 40h1v1h-1zM159 41h2v1h-2zM158 42h1v1h-1zM157 43h1v1h-1zM155 44h2v1h-2zM154 45h1v1h-1zM153 46h1v1h-1zM152 47h1v1h-1zM150 48h2v1h-2zM149 49h1v1h-1zM148 50h1v1h-1zM147 51h1v1h-1zM147 52h1v1h-1zM146 53h1v1h-1zM146 54h1v1h-1z"/><path fill="#95959d" d="M152 20h7v1h-7zM150 21h11v1h-11zM149 22h13v1h-13zM148 23h15v1h-15zM146 24h18v1h-18zM145 25h19v1h-19zM144 26h21v1h-21zM143 27h22v1h-22zM141 28h24v1h-24zM140 29h25v1h-25zM139 30h26v1h-26zM137 31h27v1h-27zM136 32h28v1h-28zM135 33h28v1h-28zM134 34h28v1h-28zM170 34h7v1h-7zM132 35h29v1h-29zM168 35h11v1h-11zM131 36h28v1h-28zM167 36h13v1h-13zM130 37h28v1h-28zM166 37h15v1h-15zM130 38h27v1h-27zM164 38h18v1h-18zM129 39h27v1h-27zM163 39h19v1h-19zM129 40h25v1h-25zM162 40h21v1h-21zM128 41h25v1h-25zM161 41h22v1h-22zM128 42h24v1h-24zM159 42h24v1h-24zM128 43h22v1h-22zM158 43h25v1h-25zM128 44h21v1h-21zM157 44h26v1h-26zM129 45h19v1h-19zM155 45h27v1h-27zM129 46h18v1h-18zM154 46h28v1h-28zM130 47h15v1h-15zM153 47h28v1h-28zM131 48h13v1h-13zM152 48h28v1h-28zM132 49h11v1h-11zM150 49h29v1h-29zM134 50h7v1h-7zM149 50h28v1h-28zM148 51h28v1h-28zM148 52h27v1h-27zM147 53h27v1h-27zM147 54h25v1h-25zM146 55h25v1h-25zM146 56h24v1h-24zM146 57h22v1h-22zM146 58h21v1h-21zM147 59h19v1h-19zM147 60h18v1h-18zM148 61h15v1h-15zM149 62h13v1h-13zM150 63h11v1h-11zM152 64h7v1h-7z"/><path fill="#a7a7ad" d="M41 23h1v1h-1zM35 24h6v1h-6zM42 24h6v1h-6zM33 25h3v1h-3zM47 25h3v1h-3zM31 26h2v1h-2zM50 26h2v1h-2zM30 27h2v1h-2zM51 27h2v1h-2zM29 28h1v1h-1zM53 28h1v1h-1zM28 29h1v1h-1zM54 29h1v1h-1zM27 30h1v1h-1zM55 30h1v1h-1zM26 31h1v1h-1zM56 31h1v1h-1zM25 32h2v1h-2zM56 32h2v1h-2zM25 33h1v1h-1zM57 33h1v1h-1zM24 34h1v1h-1zM58 34h1v1h-1zM24 35h1v1h-1zM58 35h1v1h-1zM23 36h2v1h-2zM58 36h2v1h-2zM23 37h1v1h-1zM59 37h1v1h-1zM23 38h1v1h-1zM59 38h1v1h-1zM23 39h1v1h-1zM59 39h1v1h-1zM23 40h1v1h-1zM59 40h1v1h-1zM23 41h1v1h-1zM59 41h1v1h-1zM22 42h1v1h-1zM60 42h1v1h-1zM23 43h1v1h-1zM59 43h1v1h-1zM23 44h1v1h-1zM59 44h1v1h-1zM23 45h1v1h-1zM59 45h1v1h-1zM23 46h1v1h-1zM59 46h1v1h-1zM23 47h1v1h-1zM59 47h1v1h-1zM23 48h2v1h-2zM58 48h2v1h-2zM24 49h1v1h-1zM58 49h1v1h-1zM24 50h1v1h-1zM58 50h1v1h-1zM25 51h1v1h-1zM57 51h1v1h-1zM25 52h2v1h-2zM56 52h2v1h-2zM26 53h1v1h-1zM56 53h1v1h-1zM27 54h1v1h-1zM55 54h1v1h-1zM28 55h1v1h-1zM54 55h1v1h-1zM29 56h1v1h-1zM53 56h1v1h-1zM30 57h2v1h-2zM51 57h2v1h-2zM31 58h2v1h-2zM50 58h2v1h-2zM33 59h3v1h-3zM47 59h3v1h-3zM35 60h6v1h-6zM42 60h6v1h-6zM41 61h1v1h-1z"/><path fill="#18181c" d="M37 28h9v1h-9zM36 29h1v1h-1zM46 29h1v1h-1zM36 30h1v1h-1zM46 30h1v1h-1zM36 31h1v1h-1zM46 31h1v1h-1zM36 32h1v1h-1zM46 32h1v1h-1zM36 33h1v1h-1zM46 33h1v1h-1zM36 34h1v1h-1zM46 34h1v1h-1zM36 35h1v1h-1zM46 35h1v1h-1zM36 36h1v1h-1zM46 36h1v1h-1zM28 37h9v1h-9zM46 37h9v1h-9zM27 38h1v1h-1zM55 38h1v1h-1zM27 39h1v1h-1zM55 39h1v1h-1zM27 40h1v1h-1zM55 40h1v1h-1zM27 41h1v1h-1zM55 41h1v1h-1zM27 42h1v1h-1zM55 42h1v1h-1zM27 43h1v1h-1zM55 43h1v1h-1zM27 44h1v1h-1zM55 44h1v1h-1zM27 45h1v1h-1zM55 45h1v1h-1zM27 46h1v1h-1zM55 46h1v1h-1zM28 47h9v1h-9zM46 47h9v1h-9zM36 48h1v1h-1zM46 48h1v1h-1zM36 49h1v1h-1zM46 49h1v1h-1zM36 50h1v1h-1zM46 50h1v1h-1zM36 51h1v1h-1zM46 51h1v1h-1zM36 52h1v1h-1zM46 52h1v1h-1zM36 53h1v1h-1zM46 53h1v1h-1zM36 54h1v1h-1zM46 54h1v1h-1zM36 55h1v1h-1zM46 55h1v1h-1zM37 56h9v1h-9z"/><path fill="#6c6c72" d="M37 29h9v1h-9zM37 30h1v1h-1zM28 38h9v1h-9zM46 38h9v1h-9zM28 39h1v1h-1z"/><path fill="#56565c" d="M38 30h7v1h-7zM37 31h8v1h-8zM37 32h8v1h-8zM37 33h8v1h-8zM37 34h8v1h-8zM37 35h8v1h-8zM37 36h8v1h-8zM37 37h8v1h-8zM37 38h9v1h-9zM29 39h25v1h-25zM28 40h13v1h-13zM42 40h12v1h-12zM28 41h12v1h-12zM43 41h11v1h-11zM28 42h11v1h-11zM44 42h10v1h-10zM28 43h12v1h-12zM43 43h11v1h-11zM28 44h13v1h-13zM42 44h12v1h-12zM28 45h26v1h-26zM37 46h9v1h-9zM37 47h8v1h-8zM37 48h8v1h-8zM37 49h8v1h-8zM37 50h8v1h-8zM37 51h8v1h-8zM37 52h8v1h-8zM37 53h8v1h-8zM37 54h8v1h-8z"/><path fill="#45454b" d="M45 30h1v1h-1zM45 31h1v1h-1zM45 32h1v1h-1zM45 33h1v1h-1zM45 34h1v1h-1zM45 35h1v1h-1zM45 36h1v1h-1zM45 37h1v1h-1zM54 39h1v1h-1zM54 40h1v1h-1zM54 41h1v1h-1zM54 42h1v1h-1zM54 43h1v1h-1zM54 44h1v1h-1zM54 45h1v1h-1zM28 46h9v1h-9zM46 46h9v1h-9zM45 47h1v1h-1zM45 48h1v1h-1zM45 49h1v1h-1zM45 50h1v1h-1zM45 51h1v1h-1zM45 52h1v1h-1zM45 53h1v1h-1zM45 54h1v1h-1zM37 55h9v1h-9z"/><path fill="#a5a5ad" d="M164 31h1v1h-1zM163 33h1v1h-1zM162 34h1v1h-1zM161 35h1v1h-1zM159 36h2v1h-2zM158 37h1v1h-1zM157 38h1v1h-1zM156 39h1v1h-1zM154 40h2v1h-2zM153 41h1v1h-1zM152 42h1v1h-1zM150 43h2v1h-2zM149 44h1v1h-1zM128 45h1v1h-1zM148 45h1v1h-1zM182 45h1v1h-1zM147 46h1v1h-1zM129 47h1v1h-1zM145 47h2v1h-2zM181 47h1v1h-1zM130 48h1v1h-1zM144 48h1v1h-1zM180 48h1v1h-1zM131 49h1v1h-1zM143 49h1v1h-1zM179 49h1v1h-1zM132 50h2v1h-2zM141 50h2v1h-2zM177 50h2v1h-2zM134 51h7v1h-7zM176 51h1v1h-1zM175 52h1v1h-1zM174 53h1v1h-1zM172 54h2v1h-2zM171 55h1v1h-1zM170 56h1v1h-1zM168 57h2v1h-2zM167 58h1v1h-1zM146 59h1v1h-1zM166 59h1v1h-1zM165 60h1v1h-1zM147 61h1v1h-1zM163 61h2v1h-2zM148 62h1v1h-1zM162 62h1v1h-1zM149 63h1v1h-1zM161 63h1v1h-1zM150 64h2v1h-2zM159 64h2v1h-2zM152 65h7v1h-7z"/><path fill="#6a6a70" d="M41 40h1v1h-1zM40 41h3v1h-3zM39 42h5v1h-5zM40 43h3v1h-3zM41 44h1v1h-1z"/><path fill="#9c9ca3" d="M4 43h1v1h-1zM196 43h1v1h-1zM5 44h1v1h-1zM195 44h1v1h-1zM5 45h1v1h-1zM195 45h1v1h-1zM5 46h1v1h-1zM195 46h1v1h-1zM5 47h1v1h-1zM195 47h1v1h-1zM5 48h1v1h-1zM195 48h1v1h-1zM5 49h1v1h-1zM195 49h1v1h-1zM5 50h1v1h-1zM195 50h1v1h-1zM5 51h1v1h-1zM195 51h1v1h-1zM5 52h1v1h-1zM195 52h1v1h-1zM6 53h1v1h-1zM194 53h1v1h-1zM6 54h1v1h-1zM194 54h1v1h-1zM6 55h1v1h-1zM194 55h1v1h-1zM7 56h1v1h-1zM193 56h1v1h-1zM7 57h1v1h-1zM193 57h1v1h-1zM7 58h1v1h-1zM193 58h1v1h-1zM8 59h1v1h-1zM192 59h1v1h-1zM8 60h1v1h-1zM192 60h1v1h-1zM9 61h1v1h-1zM191 61h1v1h-1zM9 62h1v1h-1zM191 62h1v1h-1zM10 63h1v1h-1zM190 63h1v1h-1zM10 64h1v1h-1zM190 64h1v1h-1zM11 65h1v1h-1zM189 65h1v1h-1zM12 66h1v1h-1zM188 66h1v1h-1zM12 67h1v1h-1zM188 67h1v1h-1zM13 68h1v1h-1zM187 68h1v1h-1zM14 69h1v1h-1zM186 69h1v1h-1zM15 70h1v1h-1zM185 70h1v1h-1zM16 71h1v1h-1zM184 71h1v1h-1zM17 72h1v1h-1zM183 72h1v1h-1zM18 73h1v1h-1zM182 73h1v1h-1zM19 74h1v1h-1zM181 74h1v1h-1zM20 75h1v1h-1zM180 75h1v1h-1zM21 76h2v1h-2zM178 76h2v1h-2zM23 77h1v1h-1zM82 77h37v1h-37zM177 77h1v1h-1zM24 78h2v1h-2zM73 78h9v1h-9zM119 78h9v1h-9zM175 78h2v1h-2zM26 79h2v1h-2zM67 79h6v1h-6zM128 79h6v1h-6zM173 79h2v1h-2zM28 80h2v1h-2zM61 80h6v1h-6zM134 80h6v1h-6zM171 80h2v1h-2zM30 81h3v1h-3zM58 81h3v1h-3zM140 81h3v1h-3zM168 81h3v1h-3zM33 82h3v1h-3zM55 82h3v1h-3zM143 82h3v1h-3zM165 82h3v1h-3zM36 83h9v1h-9zM46 83h9v1h-9zM146 83h9v1h-9zM156 83h9v1h-9zM45 84h1v1h-1zM155 84h1v1h-1z"/><path fill="#8b8b93" d="M119 50h1v1h-1zM191 50h1v1h-1zM120 54h1v1h-1zM190 54h1v1h-1zM121 56h1v1h-1zM189 56h1v1h-1zM122 58h1v1h-1zM188 58h1v1h-1zM123 60h1v1h-1zM187 60h1v1h-1zM124 62h1v1h-1zM186 62h1v1h-1zM125 63h1v1h-1zM185 63h1v1h-1zM126 64h1v1h-1zM184 64h1v1h-1zM127 66h1v1h-1zM183 66h1v1h-1zM128 67h1v1h-1zM182 67h1v1h-1zM129 68h1v1h-1zM181 68h1v1h-1zM130 69h1v1h-1zM180 69h1v1h-1zM131 70h2v1h-2zM178 70h2v1h-2zM133 71h1v1h-1zM177 71h1v1h-1zM134 72h1v1h-1zM176 72h1v1h-1zM135 73h2v1h-2zM174 73h2v1h-2zM137 74h2v1h-2zM172 74h2v1h-2zM139 75h2v1h-2zM170 75h2v1h-2zM141 76h2v1h-2zM168 76h2v1h-2zM143 77h4v1h-4zM164 77h4v1h-4zM147 78h8v1h-8zM156 78h8v1h-8zM155 79h1v1h-1z"/><path fill="#b2b2b8" d="M11 64h1v1h-1zM189 64h1v1h-1zM13 67h1v1h-1zM187 67h1v1h-1zM14 68h1v1h-1zM186 68h1v1h-1zM15 69h1v1h-1zM185 69h1v1h-1zM16 70h1v1h-1zM184 70h1v1h-1zM17 71h1v1h-1zM183 71h1v1h-1zM18 72h1v1h-1zM182 72h1v1h-1zM19 73h1v1h-1zM181 73h1v1h-1zM20 74h1v1h-1zM180 74h1v1h-1zM21 75h2v1h-2zM178 75h2v1h-2zM23 76h1v1h-1zM82 76h37v1h-37zM177 76h1v1h-1zM24 77h2v1h-2zM73 77h9v1h-9zM119 77h9v1h-9zM175 77h2v1h-2zM26 78h2v1h-2zM67 78h6v1h-6zM128 78h6v1h-6zM173 78h2v1h-2zM28 79h2v1h-2zM61 79h6v1h-6zM134 79h6v1h-6zM171 79h2v1h-2zM30 80h3v1h-3zM58 80h3v1h-3zM140 80h3v1h-3zM168 80h3v1h-3zM33 81h3v1h-3zM55 81h3v1h-3zM143 81h3v1h-3zM165 81h3v1h-3zM36 82h9v1h-9zM46 82h9v1h-9zM146 82h9v1h-9zM156 82h9v1h-9zM45 83h1v1h-1zM155 83h1v1h-1z"/><g transform="scale(0.5)"><path fill="#2a2a30" d="M170 16h3v1h-3zM176 16h3v1h-3zM180 16h3v1h-3zM194 16h3v1h-3zM220 16h3v1h-3zM170 17h3v1h-3zM176 17h3v1h-3zM180 17h3v1h-3zM194 17h3v1h-3zM220 17h3v1h-3zM170 18h5v1h-5zM176 18h3v1h-3zM184 18h5v1h-5zM192 18h7v1h-7zM202 18h5v1h-5zM208 18h5v1h-5zM220 18h3v1h-3zM226 18h3v1h-3zM170 19h5v1h-5zM176 19h3v1h-3zM184 19h5v1h-5zM192 19h7v1h-7zM202 19h5v1h-5zM208 19h5v1h-5zM220 19h3v1h-3zM226 19h3v1h-3zM170 20h3v1h-3zM174 20h5v1h-5zM180 20h3v1h-3zM184 20h3v1h-3zM188 20h3v1h-3zM194 20h3v1h-3zM200 20h7v1h-7zM208 20h3v1h-3zM212 20h3v1h-3zM218 20h5v1h-5zM224 20h3v1h-3zM228 20h3v1h-3zM170 21h3v1h-3zM174 21h5v1h-5zM180 21h3v1h-3zM184 21h3v1h-3zM188 21h3v1h-3zM194 21h3v1h-3zM200 21h7v1h-7zM208 21h3v1h-3zM212 21h3v1h-3zM218 21h5v1h-5zM224 21h3v1h-3zM228 21h3v1h-3zM170 22h3v1h-3zM176 22h3v1h-3zM180 22h3v1h-3zM184 22h3v1h-3zM188 22h3v1h-3zM194 22h3v1h-3zM200 22h3v1h-3zM208 22h3v1h-3zM212 22h3v1h-3zM216 22h3v1h-3zM220 22h3v1h-3zM224 22h3v1h-3zM228 22h3v1h-3zM170 23h3v1h-3zM176 23h3v1h-3zM180 23h3v1h-3zM184 23h3v1h-3zM188 23h3v1h-3zM194 23h3v1h-3zM200 23h3v1h-3zM208 23h3v1h-3zM212 23h3v1h-3zM216 23h3v1h-3zM220 23h3v1h-3zM224 23h3v1h-3zM228 23h3v1h-3zM170 24h3v1h-3zM176 24h3v1h-3zM180 24h3v1h-3zM184 24h3v1h-3zM188 24h3v1h-3zM194 24h5v1h-5zM202 24h5v1h-5zM208 24h3v1h-3zM212 24h3v1h-3zM218 24h5v1h-5zM226 24h3v1h-3zM170 25h3v1h-3zM176 25h3v1h-3zM180 25h3v1h-3zM184 25h3v1h-3zM188 25h3v1h-3zM194 25h5v1h-5zM202 25h5v1h-5zM208 25h3v1h-3zM212 25h3v1h-3zM218 25h5v1h-5zM226 25h3v1h-3zM171 29h4v1h-4zM177 29h1v1h-1zM181 29h1v1h-1zM184 29h5v1h-5zM192 29h4v1h-4zM204 29h4v1h-4zM210 29h1v1h-1zM214 29h1v1h-1zM217 29h1v1h-1zM221 29h1v1h-1zM170 30h1v1h-1zM177 30h2v1h-2zM181 30h1v1h-1zM184 30h1v1h-1zM191 30h1v1h-1zM203 30h1v1h-1zM210 30h1v1h-1zM214 30h1v1h-1zM217 30h2v1h-2zM220 30h2v1h-2zM170 31h1v1h-1zM177 31h1v1h-1zM179 31h1v1h-1zM181 31h1v1h-1zM184 31h1v1h-1zM191 31h1v1h-1zM203 31h1v1h-1zM211 31h1v1h-1zM213 31h1v1h-1zM217 31h1v1h-1zM219 31h1v1h-1zM221 31h1v1h-1zM171 32h3v1h-3zM177 32h1v1h-1zM180 32h2v1h-2zM184 32h4v1h-4zM192 32h3v1h-3zM198 32h3v1h-3zM203 32h1v1h-1zM205 32h3v1h-3zM212 32h1v1h-1zM217 32h1v1h-1zM219 32h1v1h-1zM221 32h1v1h-1zM174 33h1v1h-1zM177 33h1v1h-1zM181 33h1v1h-1zM184 33h1v1h-1zM195 33h1v1h-1zM203 33h1v1h-1zM207 33h1v1h-1zM212 33h1v1h-1zM217 33h1v1h-1zM221 33h1v1h-1zM174 34h1v1h-1zM177 34h1v1h-1zM181 34h1v1h-1zM184 34h1v1h-1zM195 34h1v1h-1zM203 34h1v1h-1zM207 34h1v1h-1zM212 34h1v1h-1zM217 34h1v1h-1zM221 34h1v1h-1zM170 35h4v1h-4zM177 35h1v1h-1zM181 35h1v1h-1zM184 35h5v1h-5zM191 35h4v1h-4zM204 35h4v1h-4zM212 35h1v1h-1zM217 35h1v1h-1zM221 35h1v1h-1zM148 120h4v1h-4zM153 120h5v1h-5zM159 120h1v1h-1zM165 120h5v1h-5zM172 120h4v1h-4zM177 120h5v1h-5zM197 120h4v1h-4zM202 120h5v1h-5zM209 120h3v1h-3zM214 120h4v1h-4zM220 120h5v1h-5zM147 121h1v1h-1zM153 121h1v1h-1zM159 121h1v1h-1zM165 121h1v1h-1zM171 121h1v1h-1zM179 121h1v1h-1zM196 121h1v1h-1zM204 121h1v1h-1zM208 121h1v1h-1zM212 121h1v1h-1zM214 121h1v1h-1zM218 121h1v1h-1zM222 121h1v1h-1zM147 122h1v1h-1zM153 122h1v1h-1zM159 122h1v1h-1zM165 122h1v1h-1zM171 122h1v1h-1zM179 122h1v1h-1zM196 122h1v1h-1zM204 122h1v1h-1zM208 122h1v1h-1zM212 122h1v1h-1zM214 122h1v1h-1zM218 122h1v1h-1zM222 122h1v1h-1zM148 123h3v1h-3zM153 123h4v1h-4zM159 123h1v1h-1zM165 123h4v1h-4zM171 123h1v1h-1zM179 123h1v1h-1zM197 123h3v1h-3zM204 123h1v1h-1zM208 123h5v1h-5zM214 123h4v1h-4zM222 123h1v1h-1zM151 124h1v1h-1zM153 124h1v1h-1zM159 124h1v1h-1zM165 124h1v1h-1zM171 124h1v1h-1zM179 124h1v1h-1zM200 124h1v1h-1zM204 124h1v1h-1zM208 124h1v1h-1zM212 124h1v1h-1zM214 124h1v1h-1zM216 124h1v1h-1zM222 124h1v1h-1zM151 125h1v1h-1zM153 125h1v1h-1zM159 125h1v1h-1zM165 125h1v1h-1zM171 125h1v1h-1zM179 125h1v1h-1zM200 125h1v1h-1zM204 125h1v1h-1zM208 125h1v1h-1zM212 125h1v1h-1zM214 125h1v1h-1zM217 125h1v1h-1zM222 125h1v1h-1zM147 126h4v1h-4zM153 126h5v1h-5zM159 126h5v1h-5zM165 126h5v1h-5zM172 126h4v1h-4zM179 126h1v1h-1zM196 126h4v1h-4zM204 126h1v1h-1zM208 126h1v1h-1zM212 126h1v1h-1zM214 126h1v1h-1zM218 126h1v1h-1zM222 126h1v1h-1z"/><path fill="#0b3fae" d="M152 19h4v1h-4zM151 20h6v1h-6zM151 21h6v1h-6zM151 22h6v1h-6zM151 23h6v1h-6zM152 24h4v1h-4z"/><path fill="#0a8a3c" d="M146 23h4v1h-4zM145 24h6v1h-6zM145 25h6v1h-6zM145 26h6v1h-6zM145 27h6v1h-6zM146 28h4v1h-4z"/><path fill="#c4001c" d="M158 23h4v1h-4zM157 24h6v1h-6zM157 25h6v1h-6zM157 26h6v1h-6zM157 27h6v1h-6zM158 28h4v1h-4z"/><path fill="#e0b220" d="M152 27h4v1h-4zM151 28h6v1h-6zM151 29h6v1h-6zM151 30h6v1h-6zM151 31h6v1h-6zM152 32h4v1h-4z"/></g><g data-b="Up"><g class="up"><path fill="#76767d" d="M41 31h1v1h-1zM40 32h3v1h-3z"/></g><g class="dn"><path fill="#f2c23055" d="M34 26h5v1h-5zM44 26h5v1h-5zM34 27h1v1h-1zM38 27h1v1h-1zM44 27h1v1h-1zM48 27h1v1h-1zM34 28h1v1h-1zM48 28h1v1h-1zM34 29h1v1h-1zM48 29h1v1h-1zM34 30h2v1h-2zM47 30h2v1h-2z"/><path fill="#f2c230" d="M35 27h3v1h-3zM45 27h3v1h-3zM35 28h1v1h-1zM47 28h1v1h-1zM35 29h1v1h-1zM47 29h1v1h-1z"/><path fill="#ffe27a" d="M36 28h1v1h-1zM46 28h1v1h-1z"/><path fill="#8a6a10" d="M37 29h9v1h-9zM37 30h9v1h-9zM37 31h4v1h-4zM42 31h4v1h-4zM37 32h3v1h-3zM43 32h3v1h-3zM37 33h9v1h-9zM37 34h9v1h-9zM37 35h9v1h-9zM37 36h9v1h-9zM37 37h9v1h-9z"/><path fill="#ffe680" d="M41 31h1v1h-1zM40 32h3v1h-3z"/></g></g><g data-b="Down"><g class="up"><path fill="#76767d" d="M40 52h3v1h-3zM41 53h1v1h-1z"/></g><g class="dn"><path fill="#8a6a10" d="M37 47h9v1h-9zM37 48h9v1h-9zM37 49h9v1h-9zM37 50h9v1h-9zM37 51h9v1h-9zM37 52h3v1h-3zM43 52h3v1h-3zM37 53h4v1h-4zM42 53h4v1h-4zM37 54h9v1h-9zM37 55h9v1h-9z"/><path fill="#ffe680" d="M40 52h3v1h-3zM41 53h1v1h-1z"/><path fill="#f2c23055" d="M34 54h2v1h-2zM47 54h2v1h-2zM34 55h1v1h-1zM48 55h1v1h-1zM34 56h1v1h-1zM48 56h1v1h-1zM34 57h1v1h-1zM38 57h1v1h-1zM44 57h1v1h-1zM48 57h1v1h-1zM34 58h5v1h-5zM44 58h5v1h-5z"/><path fill="#f2c230" d="M35 55h1v1h-1zM47 55h1v1h-1zM35 56h1v1h-1zM47 56h1v1h-1zM35 57h3v1h-3zM45 57h3v1h-3z"/><path fill="#ffe27a" d="M36 56h1v1h-1zM46 56h1v1h-1z"/></g></g><g data-b="Left"><g class="up"><path fill="#76767d" d="M31 41h1v1h-1zM30 42h2v1h-2zM31 43h1v1h-1z"/></g><g class="dn"><path fill="#f2c23055" d="M25 35h5v1h-5zM25 36h1v1h-1zM29 36h1v1h-1zM25 37h1v1h-1zM25 38h1v1h-1zM25 39h2v1h-2zM25 45h2v1h-2zM25 46h1v1h-1zM25 47h1v1h-1zM25 48h1v1h-1zM29 48h1v1h-1zM25 49h5v1h-5z"/><path fill="#f2c230" d="M26 36h3v1h-3zM26 37h1v1h-1zM26 38h1v1h-1zM26 46h1v1h-1zM26 47h1v1h-1zM26 48h3v1h-3z"/><path fill="#ffe27a" d="M27 37h1v1h-1zM27 47h1v1h-1z"/><path fill="#8a6a10" d="M28 38h9v1h-9zM28 39h9v1h-9zM28 40h9v1h-9zM28 41h3v1h-3zM32 41h5v1h-5zM28 42h2v1h-2zM32 42h5v1h-5zM28 43h3v1h-3zM32 43h5v1h-5zM28 44h9v1h-9zM28 45h9v1h-9zM28 46h9v1h-9z"/><path fill="#ffe680" d="M31 41h1v1h-1zM30 42h2v1h-2zM31 43h1v1h-1z"/></g></g><g data-b="Right"><g class="up"><path fill="#76767d" d="M51 41h1v1h-1zM51 42h2v1h-2zM51 43h1v1h-1z"/></g><g class="dn"><path fill="#f2c23055" d="M53 35h5v1h-5zM53 36h1v1h-1zM57 36h1v1h-1zM57 37h1v1h-1zM57 38h1v1h-1zM56 39h2v1h-2zM56 45h2v1h-2zM57 46h1v1h-1zM57 47h1v1h-1zM53 48h1v1h-1zM57 48h1v1h-1zM53 49h5v1h-5z"/><path fill="#f2c230" d="M54 36h3v1h-3zM56 37h1v1h-1zM56 38h1v1h-1zM56 46h1v1h-1zM56 47h1v1h-1zM54 48h3v1h-3z"/><path fill="#ffe27a" d="M55 37h1v1h-1zM55 47h1v1h-1z"/><path fill="#8a6a10" d="M46 38h9v1h-9zM46 39h9v1h-9zM46 40h9v1h-9zM46 41h5v1h-5zM52 41h3v1h-3zM46 42h5v1h-5zM53 42h2v1h-2zM46 43h5v1h-5zM52 43h3v1h-3zM46 44h9v1h-9zM46 45h9v1h-9zM46 46h9v1h-9z"/><path fill="#ffe680" d="M51 41h1v1h-1zM51 42h2v1h-2zM51 43h1v1h-1z"/></g></g><g data-b="Select"><g class="up"><path fill="#46464c" d="M85 41h1v1h-1zM83 42h2v1h-2zM86 42h2v1h-2zM82 43h1v1h-1zM88 43h1v1h-1zM81 44h1v1h-1zM88 44h1v1h-1zM80 45h1v1h-1zM89 45h1v1h-1zM79 46h1v1h-1zM88 46h1v1h-1zM78 47h1v1h-1zM88 47h1v1h-1zM77 48h1v1h-1zM87 48h1v1h-1zM76 49h1v1h-1zM86 49h1v1h-1zM76 50h1v1h-1zM85 50h1v1h-1zM75 51h1v1h-1zM84 51h1v1h-1zM76 52h1v1h-1zM83 52h1v1h-1zM76 53h1v1h-1zM82 53h1v1h-1zM77 54h2v1h-2zM80 54h2v1h-2zM79 55h1v1h-1z"/><path fill="#828288" d="M85 42h1v1h-1zM83 43h2v1h-2zM86 43h2v1h-2zM82 44h1v1h-1zM81 45h1v1h-1zM88 45h1v1h-1zM80 46h1v1h-1zM79 47h1v1h-1zM78 48h1v1h-1zM77 49h1v1h-1zM77 50h1v1h-1zM76 51h1v1h-1z"/><path fill="#6a6a70" d="M85 43h1v1h-1zM83 44h5v1h-5zM82 45h6v1h-6zM81 46h7v1h-7zM80 47h8v1h-8zM79 48h8v1h-8zM78 49h8v1h-8zM78 50h7v1h-7zM77 51h7v1h-7zM77 52h6v1h-6zM77 53h5v1h-5zM79 54h1v1h-1z"/></g><g class="dn"><path fill="#f2c23055" d="M82 39h7v1h-7zM80 40h3v1h-3zM88 40h3v1h-3zM79 41h2v1h-2zM90 41h1v1h-1zM78 42h2v1h-2zM90 42h2v1h-2zM77 43h2v1h-2zM91 43h1v1h-1zM76 44h2v1h-2zM91 44h1v1h-1zM75 45h2v1h-2zM91 45h1v1h-1zM74 46h2v1h-2zM91 46h1v1h-1zM74 47h1v1h-1zM91 47h1v1h-1zM73 48h2v1h-2zM90 48h2v1h-2zM73 49h1v1h-1zM90 49h1v1h-1zM73 50h1v1h-1zM89 50h2v1h-2zM73 51h1v1h-1zM88 51h2v1h-2zM73 52h1v1h-1zM87 52h2v1h-2zM73 53h1v1h-1zM86 53h2v1h-2zM73 54h2v1h-2zM85 54h2v1h-2zM74 55h1v1h-1zM84 55h2v1h-2zM74 56h3v1h-3zM82 56h3v1h-3zM76 57h7v1h-7z"/><path fill="#f2c230" d="M83 40h5v1h-5zM81 41h3v1h-3zM87 41h3v1h-3zM80 42h2v1h-2zM89 42h1v1h-1zM79 43h2v1h-2zM89 43h2v1h-2zM78 44h2v1h-2zM85 44h1v1h-1zM90 44h1v1h-1zM77 45h2v1h-2zM83 45h4v1h-4zM90 45h1v1h-1zM76 46h2v1h-2zM82 46h6v1h-6zM90 46h1v1h-1zM75 47h2v1h-2zM81 47h6v1h-6zM89 47h2v1h-2zM75 48h1v1h-1zM80 48h7v1h-7zM89 48h1v1h-1zM74 49h2v1h-2zM79 49h7v1h-7zM88 49h2v1h-2zM74 50h1v1h-1zM78 50h7v1h-7zM87 50h2v1h-2zM74 51h1v1h-1zM78 51h6v1h-6zM86 51h2v1h-2zM74 52h1v1h-1zM77 52h6v1h-6zM85 52h2v1h-2zM74 53h2v1h-2zM77 53h5v1h-5zM84 53h2v1h-2zM75 54h1v1h-1zM79 54h1v1h-1zM83 54h2v1h-2zM75 55h3v1h-3zM81 55h3v1h-3zM77 56h5v1h-5z"/><path fill="#ffe27a" d="M84 41h1v1h-1zM86 41h1v1h-1zM82 42h1v1h-1zM88 42h1v1h-1zM81 43h1v1h-1zM80 44h1v1h-1zM89 44h1v1h-1zM79 45h1v1h-1zM78 46h1v1h-1zM89 46h1v1h-1zM77 47h1v1h-1zM76 48h1v1h-1zM88 48h1v1h-1zM87 49h1v1h-1zM75 50h1v1h-1zM86 50h1v1h-1zM85 51h1v1h-1zM75 52h1v1h-1zM84 52h1v1h-1zM83 53h1v1h-1zM76 54h1v1h-1zM82 54h1v1h-1zM78 55h1v1h-1zM80 55h1v1h-1z"/><path fill="#46464c" d="M85 41h1v1h-1zM83 42h2v1h-2zM86 42h2v1h-2zM82 43h1v1h-1zM88 43h1v1h-1zM81 44h1v1h-1zM88 44h1v1h-1zM80 45h1v1h-1zM89 45h1v1h-1zM79 46h1v1h-1zM78 47h1v1h-1zM88 47h1v1h-1zM77 48h1v1h-1zM76 49h1v1h-1zM76 50h1v1h-1zM75 51h1v1h-1zM76 53h1v1h-1z"/><path fill="#ffe680" d="M85 43h1v1h-1zM83 44h2v1h-2zM86 44h2v1h-2zM82 45h1v1h-1zM81 46h1v1h-1zM88 46h1v1h-1zM80 47h1v1h-1zM79 48h1v1h-1zM78 49h1v1h-1zM77 50h1v1h-1zM77 51h1v1h-1zM76 52h1v1h-1z"/><path fill="#b88a10" d="M87 45h1v1h-1zM87 47h1v1h-1zM87 48h1v1h-1zM86 49h1v1h-1zM85 50h1v1h-1zM84 51h1v1h-1zM83 52h1v1h-1zM82 53h1v1h-1zM77 54h2v1h-2zM80 54h2v1h-2zM79 55h1v1h-1z"/></g></g><g data-b="Start"><g class="up"><path fill="#46464c" d="M108 41h1v1h-1zM106 42h2v1h-2zM109 42h2v1h-2zM105 43h1v1h-1zM111 43h1v1h-1zM104 44h1v1h-1zM111 44h1v1h-1zM103 45h1v1h-1zM112 45h1v1h-1zM102 46h1v1h-1zM111 46h1v1h-1zM101 47h1v1h-1zM111 47h1v1h-1zM100 48h1v1h-1zM110 48h1v1h-1zM99 49h1v1h-1zM109 49h1v1h-1zM99 50h1v1h-1zM108 50h1v1h-1zM98 51h1v1h-1zM107 51h1v1h-1zM99 52h1v1h-1zM106 52h1v1h-1zM99 53h1v1h-1zM105 53h1v1h-1zM100 54h2v1h-2zM103 54h2v1h-2zM102 55h1v1h-1z"/><path fill="#828288" d="M108 42h1v1h-1zM106 43h2v1h-2zM109 43h2v1h-2zM105 44h1v1h-1zM104 45h1v1h-1zM111 45h1v1h-1zM103 46h1v1h-1zM102 47h1v1h-1zM101 48h1v1h-1zM100 49h1v1h-1zM100 50h1v1h-1zM99 51h1v1h-1z"/><path fill="#6a6a70" d="M108 43h1v1h-1zM106 44h5v1h-5zM105 45h6v1h-6zM104 46h7v1h-7zM103 47h8v1h-8zM102 48h8v1h-8zM101 49h8v1h-8zM101 50h7v1h-7zM100 51h7v1h-7zM100 52h6v1h-6zM100 53h5v1h-5zM102 54h1v1h-1z"/></g><g class="dn"><path fill="#f2c23055" d="M105 39h7v1h-7zM103 40h3v1h-3zM111 40h3v1h-3zM102 41h2v1h-2zM113 41h1v1h-1zM101 42h2v1h-2zM113 42h2v1h-2zM100 43h2v1h-2zM114 43h1v1h-1zM99 44h2v1h-2zM114 44h1v1h-1zM98 45h2v1h-2zM114 45h1v1h-1zM97 46h2v1h-2zM114 46h1v1h-1zM97 47h1v1h-1zM114 47h1v1h-1zM96 48h2v1h-2zM113 48h2v1h-2zM96 49h1v1h-1zM113 49h1v1h-1zM96 50h1v1h-1zM112 50h2v1h-2zM96 51h1v1h-1zM111 51h2v1h-2zM96 52h1v1h-1zM110 52h2v1h-2zM96 53h1v1h-1zM109 53h2v1h-2zM96 54h2v1h-2zM108 54h2v1h-2zM97 55h1v1h-1zM107 55h2v1h-2zM97 56h3v1h-3zM105 56h3v1h-3zM99 57h7v1h-7z"/><path fill="#f2c230" d="M106 40h5v1h-5zM104 41h3v1h-3zM110 41h3v1h-3zM103 42h2v1h-2zM112 42h1v1h-1zM102 43h2v1h-2zM112 43h2v1h-2zM101 44h2v1h-2zM108 44h1v1h-1zM113 44h1v1h-1zM100 45h2v1h-2zM106 45h4v1h-4zM113 45h1v1h-1zM99 46h2v1h-2zM105 46h6v1h-6zM113 46h1v1h-1zM98 47h2v1h-2zM104 47h6v1h-6zM112 47h2v1h-2zM98 48h1v1h-1zM103 48h7v1h-7zM112 48h1v1h-1zM97 49h2v1h-2zM102 49h7v1h-7zM111 49h2v1h-2zM97 50h1v1h-1zM101 50h7v1h-7zM110 50h2v1h-2zM97 51h1v1h-1zM101 51h6v1h-6zM109 51h2v1h-2zM97 52h1v1h-1zM100 52h6v1h-6zM108 52h2v1h-2zM97 53h2v1h-2zM100 53h5v1h-5zM107 53h2v1h-2zM98 54h1v1h-1zM102 54h1v1h-1zM106 54h2v1h-2zM98 55h3v1h-3zM104 55h3v1h-3zM100 56h5v1h-5z"/><path fill="#ffe27a" d="M107 41h1v1h-1zM109 41h1v1h-1zM105 42h1v1h-1zM111 42h1v1h-1zM104 43h1v1h-1zM103 44h1v1h-1zM112 44h1v1h-1zM102 45h1v1h-1zM101 46h1v1h-1zM112 46h1v1h-1zM100 47h1v1h-1zM99 48h1v1h-1zM111 48h1v1h-1zM110 49h1v1h-1zM98 50h1v1h-1zM109 50h1v1h-1zM108 51h1v1h-1zM98 52h1v1h-1zM107 52h1v1h-1zM106 53h1v1h-1zM99 54h1v1h-1zM105 54h1v1h-1zM101 55h1v1h-1zM103 55h1v1h-1z"/><path fill="#46464c" d="M108 41h1v1h-1zM106 42h2v1h-2zM109 42h2v1h-2zM105 43h1v1h-1zM111 43h1v1h-1zM104 44h1v1h-1zM111 44h1v1h-1zM103 45h1v1h-1zM112 45h1v1h-1zM102 46h1v1h-1zM101 47h1v1h-1zM111 47h1v1h-1zM100 48h1v1h-1zM99 49h1v1h-1zM99 50h1v1h-1zM98 51h1v1h-1zM99 53h1v1h-1z"/><path fill="#ffe680" d="M108 43h1v1h-1zM106 44h2v1h-2zM109 44h2v1h-2zM105 45h1v1h-1zM104 46h1v1h-1zM111 46h1v1h-1zM103 47h1v1h-1zM102 48h1v1h-1zM101 49h1v1h-1zM100 50h1v1h-1zM100 51h1v1h-1zM99 52h1v1h-1z"/><path fill="#b88a10" d="M110 45h1v1h-1zM110 47h1v1h-1zM110 48h1v1h-1zM109 49h1v1h-1zM108 50h1v1h-1zM107 51h1v1h-1zM106 52h1v1h-1zM105 53h1v1h-1zM100 54h2v1h-2zM103 54h2v1h-2zM102 55h1v1h-1z"/></g></g><g data-b="X"><g class="up"><path fill="#3f6ad6" d="M153 21h5v1h-5zM151 22h2v1h-2zM158 22h2v1h-2zM150 23h1v1h-1zM160 23h1v1h-1zM149 24h1v1h-1zM161 24h1v1h-1zM149 25h1v1h-1zM148 26h1v1h-1zM162 26h1v1h-1zM148 27h1v1h-1z"/><path fill="#0b3fae" d="M153 22h5v1h-5zM151 23h9v1h-9zM150 24h11v1h-11zM150 25h11v1h-11zM149 26h13v1h-13zM149 27h13v1h-13zM148 28h14v1h-14zM148 29h14v1h-14zM149 30h13v1h-13zM149 31h12v1h-12zM150 32h11v1h-11zM151 33h9v1h-9zM153 34h5v1h-5z"/><path fill="#072a78" d="M161 25h1v1h-1zM162 27h1v1h-1zM162 28h1v1h-1zM162 29h1v1h-1zM148 30h1v1h-1zM162 30h1v1h-1zM161 31h1v1h-1zM149 32h1v1h-1zM161 32h1v1h-1zM150 33h1v1h-1zM160 33h1v1h-1zM151 34h2v1h-2zM158 34h2v1h-2zM153 35h5v1h-5z"/></g><g class="dn"><path fill="#f2c23055" d="M150 18h11v1h-11zM148 19h3v1h-3zM160 19h3v1h-3zM147 20h2v1h-2zM162 20h2v1h-2zM146 21h2v1h-2zM163 21h2v1h-2zM146 22h1v1h-1zM164 22h1v1h-1zM145 23h2v1h-2zM164 23h2v1h-2zM145 24h1v1h-1zM165 24h1v1h-1zM145 25h1v1h-1zM165 25h1v1h-1zM145 26h1v1h-1zM165 26h1v1h-1zM145 27h1v1h-1zM165 27h1v1h-1zM145 28h1v1h-1zM165 28h1v1h-1zM145 29h1v1h-1zM165 29h1v1h-1zM145 30h1v1h-1zM165 30h1v1h-1zM145 31h1v1h-1zM165 31h1v1h-1zM145 32h1v1h-1zM165 32h1v1h-1zM145 33h2v1h-2zM164 33h2v1h-2zM146 34h1v1h-1zM164 34h1v1h-1zM146 35h2v1h-2zM163 35h2v1h-2zM147 36h2v1h-2zM162 36h2v1h-2zM148 37h3v1h-3zM160 37h3v1h-3zM150 38h11v1h-11z"/><path fill="#f2c230" d="M151 19h9v1h-9zM149 20h3v1h-3zM159 20h3v1h-3zM148 21h2v1h-2zM161 21h2v1h-2zM147 22h2v1h-2zM162 22h2v1h-2zM147 23h1v1h-1zM163 23h1v1h-1zM146 24h2v1h-2zM163 24h2v1h-2zM146 25h1v1h-1zM164 25h1v1h-1zM146 26h1v1h-1zM164 26h1v1h-1zM146 27h1v1h-1zM164 27h1v1h-1zM146 28h1v1h-1zM164 28h1v1h-1zM146 29h1v1h-1zM164 29h1v1h-1zM146 30h1v1h-1zM164 30h1v1h-1zM146 31h1v1h-1zM164 31h1v1h-1zM146 32h2v1h-2zM163 32h2v1h-2zM147 33h1v1h-1zM163 33h1v1h-1zM147 34h2v1h-2zM162 34h2v1h-2zM148 35h2v1h-2zM161 35h2v1h-2zM149 36h3v1h-3zM159 36h3v1h-3zM151 37h9v1h-9z"/><path fill="#ffe27a" d="M152 20h7v1h-7zM150 21h3v1h-3zM158 21h3v1h-3zM149 22h2v1h-2zM160 22h2v1h-2zM148 23h2v1h-2zM161 23h2v1h-2zM148 24h1v1h-1zM162 24h1v1h-1zM147 25h2v1h-2zM162 25h2v1h-2zM147 26h1v1h-1zM163 26h1v1h-1zM147 27h1v1h-1zM163 27h1v1h-1zM147 28h1v1h-1zM163 28h1v1h-1zM147 29h1v1h-1zM163 29h1v1h-1zM147 30h1v1h-1zM163 30h1v1h-1zM147 31h1v1h-1zM163 31h1v1h-1zM148 32h1v1h-1zM162 32h1v1h-1zM148 33h1v1h-1zM162 33h1v1h-1zM149 34h1v1h-1zM161 34h1v1h-1zM150 35h1v1h-1zM160 35h1v1h-1zM152 36h1v1h-1zM158 36h1v1h-1z"/><path fill="#ffffff" d="M153 22h5v1h-5zM151 23h2v1h-2zM158 23h2v1h-2zM150 24h1v1h-1zM160 24h1v1h-1zM149 25h1v1h-1zM161 25h1v1h-1zM149 26h1v1h-1zM148 27h1v1h-1zM162 27h1v1h-1zM148 28h1v1h-1z"/><path fill="#3f6ad6" d="M153 23h5v1h-5zM151 24h9v1h-9zM150 25h11v1h-11zM150 26h11v1h-11zM149 27h13v1h-13zM149 28h13v1h-13zM148 29h14v1h-14zM148 30h14v1h-14zM149 31h13v1h-13zM149 32h12v1h-12zM150 33h11v1h-11zM151 34h9v1h-9zM153 35h5v1h-5z"/><path fill="#0b3fae" d="M161 26h1v1h-1zM162 28h1v1h-1zM162 29h1v1h-1zM162 30h1v1h-1zM148 31h1v1h-1zM162 31h1v1h-1zM161 32h1v1h-1zM149 33h1v1h-1zM161 33h1v1h-1zM150 34h1v1h-1zM160 34h1v1h-1zM151 35h2v1h-2zM158 35h2v1h-2zM153 36h5v1h-5z"/></g></g><g data-b="A"><g class="up"><path fill="#e8404f" d="M171 35h5v1h-5zM169 36h2v1h-2zM176 36h2v1h-2zM168 37h1v1h-1zM178 37h1v1h-1zM167 38h1v1h-1zM179 38h1v1h-1zM167 39h1v1h-1zM166 40h1v1h-1zM180 40h1v1h-1zM166 41h1v1h-1z"/><path fill="#c4001c" d="M171 36h5v1h-5zM169 37h9v1h-9zM168 38h11v1h-11zM168 39h11v1h-11zM167 40h13v1h-13zM167 41h13v1h-13zM166 42h14v1h-14zM166 43h14v1h-14zM167 44h13v1h-13zM167 45h12v1h-12zM168 46h11v1h-11zM169 47h9v1h-9zM171 48h5v1h-5z"/><path fill="#86000f" d="M179 39h1v1h-1zM180 41h1v1h-1zM180 42h1v1h-1zM180 43h1v1h-1zM166 44h1v1h-1zM180 44h1v1h-1zM179 45h1v1h-1zM167 46h1v1h-1zM179 46h1v1h-1zM168 47h1v1h-1zM178 47h1v1h-1zM169 48h2v1h-2zM176 48h2v1h-2zM171 49h5v1h-5z"/></g><g class="dn"><path fill="#f2c23055" d="M168 32h11v1h-11zM166 33h3v1h-3zM178 33h3v1h-3zM165 34h2v1h-2zM180 34h2v1h-2zM164 35h2v1h-2zM181 35h2v1h-2zM164 36h1v1h-1zM182 36h1v1h-1zM163 37h2v1h-2zM182 37h2v1h-2zM163 38h1v1h-1zM183 38h1v1h-1zM163 39h1v1h-1zM183 39h1v1h-1zM163 40h1v1h-1zM183 40h1v1h-1zM163 41h1v1h-1zM183 41h1v1h-1zM163 42h1v1h-1zM183 42h1v1h-1zM163 43h1v1h-1zM183 43h1v1h-1zM163 44h1v1h-1zM183 44h1v1h-1zM163 45h1v1h-1zM183 45h1v1h-1zM163 46h1v1h-1zM183 46h1v1h-1zM163 47h2v1h-2zM182 47h2v1h-2zM164 48h1v1h-1zM182 48h1v1h-1zM164 49h2v1h-2zM181 49h2v1h-2zM165 50h2v1h-2zM180 50h2v1h-2zM166 51h3v1h-3zM178 51h3v1h-3zM168 52h11v1h-11z"/><path fill="#f2c230" d="M169 33h9v1h-9zM167 34h3v1h-3zM177 34h3v1h-3zM166 35h2v1h-2zM179 35h2v1h-2zM165 36h2v1h-2zM180 36h2v1h-2zM165 37h1v1h-1zM181 37h1v1h-1zM164 38h2v1h-2zM181 38h2v1h-2zM164 39h1v1h-1zM182 39h1v1h-1zM164 40h1v1h-1zM182 40h1v1h-1zM164 41h1v1h-1zM182 41h1v1h-1zM164 42h1v1h-1zM182 42h1v1h-1zM164 43h1v1h-1zM182 43h1v1h-1zM164 44h1v1h-1zM182 44h1v1h-1zM164 45h1v1h-1zM182 45h1v1h-1zM164 46h2v1h-2zM181 46h2v1h-2zM165 47h1v1h-1zM181 47h1v1h-1zM165 48h2v1h-2zM180 48h2v1h-2zM166 49h2v1h-2zM179 49h2v1h-2zM167 50h3v1h-3zM177 50h3v1h-3zM169 51h9v1h-9z"/><path fill="#ffe27a" d="M170 34h7v1h-7zM168 35h3v1h-3zM176 35h3v1h-3zM167 36h2v1h-2zM178 36h2v1h-2zM166 37h2v1h-2zM179 37h2v1h-2zM166 38h1v1h-1zM180 38h1v1h-1zM165 39h2v1h-2zM180 39h2v1h-2zM165 40h1v1h-1zM181 40h1v1h-1zM165 41h1v1h-1zM181 41h1v1h-1zM165 42h1v1h-1zM181 42h1v1h-1zM165 43h1v1h-1zM181 43h1v1h-1zM165 44h1v1h-1zM181 44h1v1h-1zM165 45h1v1h-1zM181 45h1v1h-1zM166 46h1v1h-1zM180 46h1v1h-1zM166 47h1v1h-1zM180 47h1v1h-1zM167 48h1v1h-1zM179 48h1v1h-1zM168 49h1v1h-1zM178 49h1v1h-1zM170 50h1v1h-1zM176 50h1v1h-1z"/><path fill="#ffffff" d="M171 36h5v1h-5zM169 37h2v1h-2zM176 37h2v1h-2zM168 38h1v1h-1zM178 38h1v1h-1zM167 39h1v1h-1zM179 39h1v1h-1zM167 40h1v1h-1zM166 41h1v1h-1zM180 41h1v1h-1zM166 42h1v1h-1z"/><path fill="#e8404f" d="M171 37h5v1h-5zM169 38h9v1h-9zM168 39h11v1h-11zM168 40h11v1h-11zM167 41h13v1h-13zM167 42h13v1h-13zM166 43h14v1h-14zM166 44h14v1h-14zM167 45h13v1h-13zM167 46h12v1h-12zM168 47h11v1h-11zM169 48h9v1h-9zM171 49h5v1h-5z"/><path fill="#c4001c" d="M179 40h1v1h-1zM180 42h1v1h-1zM180 43h1v1h-1zM180 44h1v1h-1zM166 45h1v1h-1zM180 45h1v1h-1zM179 46h1v1h-1zM167 47h1v1h-1zM179 47h1v1h-1zM168 48h1v1h-1zM178 48h1v1h-1zM169 49h2v1h-2zM176 49h2v1h-2zM171 50h5v1h-5z"/></g></g><g data-b="B"><g class="up"><path fill="#f6d55a" d="M153 49h5v1h-5zM151 50h2v1h-2zM158 50h2v1h-2zM150 51h1v1h-1zM160 51h1v1h-1zM149 52h1v1h-1zM161 52h1v1h-1zM149 53h1v1h-1zM148 54h1v1h-1zM162 54h1v1h-1zM148 55h1v1h-1z"/><path fill="#e0b220" d="M153 50h5v1h-5zM151 51h9v1h-9zM150 52h11v1h-11zM150 53h11v1h-11zM149 54h13v1h-13zM149 55h13v1h-13zM148 56h14v1h-14zM148 57h14v1h-14zM149 58h13v1h-13zM149 59h12v1h-12zM150 60h11v1h-11zM151 61h9v1h-9zM153 62h5v1h-5z"/><path fill="#a07c0c" d="M161 53h1v1h-1zM162 55h1v1h-1zM162 56h1v1h-1zM162 57h1v1h-1zM148 58h1v1h-1zM162 58h1v1h-1zM161 59h1v1h-1zM149 60h1v1h-1zM161 60h1v1h-1zM150 61h1v1h-1zM160 61h1v1h-1zM151 62h2v1h-2zM158 62h2v1h-2zM153 63h5v1h-5z"/></g><g class="dn"><path fill="#f2c23055" d="M150 46h11v1h-11zM148 47h3v1h-3zM160 47h3v1h-3zM147 48h2v1h-2zM162 48h2v1h-2zM146 49h2v1h-2zM163 49h2v1h-2zM146 50h1v1h-1zM164 50h1v1h-1zM145 51h2v1h-2zM164 51h2v1h-2zM145 52h1v1h-1zM165 52h1v1h-1zM145 53h1v1h-1zM165 53h1v1h-1zM145 54h1v1h-1zM165 54h1v1h-1zM145 55h1v1h-1zM165 55h1v1h-1zM145 56h1v1h-1zM165 56h1v1h-1zM145 57h1v1h-1zM165 57h1v1h-1zM145 58h1v1h-1zM165 58h1v1h-1zM145 59h1v1h-1zM165 59h1v1h-1zM145 60h1v1h-1zM165 60h1v1h-1zM145 61h2v1h-2zM164 61h2v1h-2zM146 62h1v1h-1zM164 62h1v1h-1zM146 63h2v1h-2zM163 63h2v1h-2zM147 64h2v1h-2zM162 64h2v1h-2zM148 65h3v1h-3zM160 65h3v1h-3zM150 66h11v1h-11z"/><path fill="#f2c230" d="M151 47h9v1h-9zM149 48h3v1h-3zM159 48h3v1h-3zM148 49h2v1h-2zM161 49h2v1h-2zM147 50h2v1h-2zM162 50h2v1h-2zM147 51h1v1h-1zM163 51h1v1h-1zM146 52h2v1h-2zM163 52h2v1h-2zM146 53h1v1h-1zM164 53h1v1h-1zM146 54h1v1h-1zM164 54h1v1h-1zM146 55h1v1h-1zM164 55h1v1h-1zM146 56h1v1h-1zM164 56h1v1h-1zM146 57h1v1h-1zM164 57h1v1h-1zM146 58h1v1h-1zM164 58h1v1h-1zM146 59h1v1h-1zM164 59h1v1h-1zM146 60h2v1h-2zM163 60h2v1h-2zM147 61h1v1h-1zM163 61h1v1h-1zM147 62h2v1h-2zM162 62h2v1h-2zM148 63h2v1h-2zM161 63h2v1h-2zM149 64h3v1h-3zM159 64h3v1h-3zM151 65h9v1h-9z"/><path fill="#ffe27a" d="M152 48h7v1h-7zM150 49h3v1h-3zM158 49h3v1h-3zM149 50h2v1h-2zM160 50h2v1h-2zM148 51h2v1h-2zM161 51h2v1h-2zM148 52h1v1h-1zM162 52h1v1h-1zM147 53h2v1h-2zM162 53h2v1h-2zM147 54h1v1h-1zM163 54h1v1h-1zM147 55h1v1h-1zM163 55h1v1h-1zM147 56h1v1h-1zM163 56h1v1h-1zM147 57h1v1h-1zM163 57h1v1h-1zM147 58h1v1h-1zM163 58h1v1h-1zM147 59h1v1h-1zM163 59h1v1h-1zM148 60h1v1h-1zM162 60h1v1h-1zM148 61h1v1h-1zM162 61h1v1h-1zM149 62h1v1h-1zM161 62h1v1h-1zM150 63h1v1h-1zM160 63h1v1h-1zM152 64h1v1h-1zM158 64h1v1h-1z"/><path fill="#ffffff" d="M153 50h5v1h-5zM151 51h2v1h-2zM158 51h2v1h-2zM150 52h1v1h-1zM160 52h1v1h-1zM149 53h1v1h-1zM161 53h1v1h-1zM149 54h1v1h-1zM148 55h1v1h-1zM162 55h1v1h-1zM148 56h1v1h-1z"/><path fill="#f6d55a" d="M153 51h5v1h-5zM151 52h9v1h-9zM150 53h11v1h-11zM150 54h11v1h-11zM149 55h13v1h-13zM149 56h13v1h-13zM148 57h14v1h-14zM148 58h14v1h-14zM149 59h13v1h-13zM149 60h12v1h-12zM150 61h11v1h-11zM151 62h9v1h-9zM153 63h5v1h-5z"/><path fill="#e0b220" d="M161 54h1v1h-1zM162 56h1v1h-1zM162 57h1v1h-1zM162 58h1v1h-1zM148 59h1v1h-1zM162 59h1v1h-1zM161 60h1v1h-1zM149 61h1v1h-1zM161 61h1v1h-1zM150 62h1v1h-1zM160 62h1v1h-1zM151 63h2v1h-2zM158 63h2v1h-2zM153 64h5v1h-5z"/></g></g><g data-b="Y"><g class="up"><path fill="#3cb465" d="M135 35h5v1h-5zM133 36h2v1h-2zM140 36h2v1h-2zM132 37h1v1h-1zM142 37h1v1h-1zM131 38h1v1h-1zM143 38h1v1h-1zM131 39h1v1h-1zM130 40h1v1h-1zM144 40h1v1h-1zM130 41h1v1h-1z"/><path fill="#0a8a3c" d="M135 36h5v1h-5zM133 37h9v1h-9zM132 38h11v1h-11zM132 39h11v1h-11zM131 40h13v1h-13zM131 41h13v1h-13zM130 42h14v1h-14zM130 43h14v1h-14zM131 44h13v1h-13zM131 45h12v1h-12zM132 46h11v1h-11zM133 47h9v1h-9zM135 48h5v1h-5z"/><path fill="#055f28" d="M143 39h1v1h-1zM144 41h1v1h-1zM144 42h1v1h-1zM144 43h1v1h-1zM130 44h1v1h-1zM144 44h1v1h-1zM143 45h1v1h-1zM131 46h1v1h-1zM143 46h1v1h-1zM132 47h1v1h-1zM142 47h1v1h-1zM133 48h2v1h-2zM140 48h2v1h-2zM135 49h5v1h-5z"/></g><g class="dn"><path fill="#f2c23055" d="M132 32h11v1h-11zM130 33h3v1h-3zM142 33h3v1h-3zM129 34h2v1h-2zM144 34h2v1h-2zM128 35h2v1h-2zM145 35h2v1h-2zM128 36h1v1h-1zM146 36h1v1h-1zM127 37h2v1h-2zM146 37h2v1h-2zM127 38h1v1h-1zM147 38h1v1h-1zM127 39h1v1h-1zM147 39h1v1h-1zM127 40h1v1h-1zM147 40h1v1h-1zM127 41h1v1h-1zM147 41h1v1h-1zM127 42h1v1h-1zM147 42h1v1h-1zM127 43h1v1h-1zM147 43h1v1h-1zM127 44h1v1h-1zM147 44h1v1h-1zM127 45h1v1h-1zM147 45h1v1h-1zM127 46h1v1h-1zM147 46h1v1h-1zM127 47h2v1h-2zM146 47h2v1h-2zM128 48h1v1h-1zM146 48h1v1h-1zM128 49h2v1h-2zM145 49h2v1h-2zM129 50h2v1h-2zM144 50h2v1h-2zM130 51h3v1h-3zM142 51h3v1h-3zM132 52h11v1h-11z"/><path fill="#f2c230" d="M133 33h9v1h-9zM131 34h3v1h-3zM141 34h3v1h-3zM130 35h2v1h-2zM143 35h2v1h-2zM129 36h2v1h-2zM144 36h2v1h-2zM129 37h1v1h-1zM145 37h1v1h-1zM128 38h2v1h-2zM145 38h2v1h-2zM128 39h1v1h-1zM146 39h1v1h-1zM128 40h1v1h-1zM146 40h1v1h-1zM128 41h1v1h-1zM146 41h1v1h-1zM128 42h1v1h-1zM146 42h1v1h-1zM128 43h1v1h-1zM146 43h1v1h-1zM128 44h1v1h-1zM146 44h1v1h-1zM128 45h1v1h-1zM146 45h1v1h-1zM128 46h2v1h-2zM145 46h2v1h-2zM129 47h1v1h-1zM145 47h1v1h-1zM129 48h2v1h-2zM144 48h2v1h-2zM130 49h2v1h-2zM143 49h2v1h-2zM131 50h3v1h-3zM141 50h3v1h-3zM133 51h9v1h-9z"/><path fill="#ffe27a" d="M134 34h7v1h-7zM132 35h3v1h-3zM140 35h3v1h-3zM131 36h2v1h-2zM142 36h2v1h-2zM130 37h2v1h-2zM143 37h2v1h-2zM130 38h1v1h-1zM144 38h1v1h-1zM129 39h2v1h-2zM144 39h2v1h-2zM129 40h1v1h-1zM145 40h1v1h-1zM129 41h1v1h-1zM145 41h1v1h-1zM129 42h1v1h-1zM145 42h1v1h-1zM129 43h1v1h-1zM145 43h1v1h-1zM129 44h1v1h-1zM145 44h1v1h-1zM129 45h1v1h-1zM145 45h1v1h-1zM130 46h1v1h-1zM144 46h1v1h-1zM130 47h1v1h-1zM144 47h1v1h-1zM131 48h1v1h-1zM143 48h1v1h-1zM132 49h1v1h-1zM142 49h1v1h-1zM134 50h1v1h-1zM140 50h1v1h-1z"/><path fill="#ffffff" d="M135 36h5v1h-5zM133 37h2v1h-2zM140 37h2v1h-2zM132 38h1v1h-1zM142 38h1v1h-1zM131 39h1v1h-1zM143 39h1v1h-1zM131 40h1v1h-1zM130 41h1v1h-1zM144 41h1v1h-1zM130 42h1v1h-1z"/><path fill="#3cb465" d="M135 37h5v1h-5zM133 38h9v1h-9zM132 39h11v1h-11zM132 40h11v1h-11zM131 41h13v1h-13zM131 42h13v1h-13zM130 43h14v1h-14zM130 44h14v1h-14zM131 45h13v1h-13zM131 46h12v1h-12zM132 47h11v1h-11zM133 48h9v1h-9zM135 49h5v1h-5z"/><path fill="#0a8a3c" d="M143 40h1v1h-1zM144 42h1v1h-1zM144 43h1v1h-1zM144 44h1v1h-1zM130 45h1v1h-1zM144 45h1v1h-1zM143 46h1v1h-1zM131 47h1v1h-1zM143 47h1v1h-1zM132 48h1v1h-1zM142 48h1v1h-1zM133 49h2v1h-2zM140 49h2v1h-2zM135 50h5v1h-5z"/></g></g></svg><!-- pad:end --></div>
@@ -213,18 +239,29 @@
 
   <div class="group history">
   <div class="kicker now-row"><b>Aprendendo do zero</b><div class="badges"><span class="badge" id="clock" hidden><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="8" r="6.2"/><path d="M8 4.6V8l2.4 1.6"/></svg><span id="clockText"></span></span><span class="badge" id="episodes"></span></div></div>
+  <div class="ladder" id="ladder" hidden><div class="cap"><span>Torneio</span><span id="wallText"></span></div><div class="rungs" id="rungs"></div></div>
+  <div class="lower">
+  <div class="brain">
+    <header><h2 class="display">Rede neural</h2></header>
+    <svg viewBox="0 0 340 152" role="img" aria-label="Ligações da rede que decide agora: o que ela vê, os neurônios mais ativos e as ações mais prováveis">
+      <g id="links"></g><g id="neurons"></g>
+      <text class="axis" x="8" y="150" text-anchor="middle">vê</text>
+      <text class="axis" x="112" y="150" text-anchor="middle">pensa</text>
+      <text class="axis" x="216" y="150" text-anchor="middle">aperta</text>
+    </svg>
+  </div>
   <div class="evolution">
     <header><h2 class="display">Evolução</h2><span id="gain"></span></header>
-    <svg viewBox="0 0 576 152" role="img" aria-label="Até onde ela chega ao longo do treino">
-      <line x1="0" y1="128" x2="576" y2="128" stroke="#2a2e39" stroke-width="1.5"/>
+    <svg viewBox="0 0 260 152" role="img" aria-label="Até onde ela chega ao longo do treino">
+      <line x1="0" y1="128" x2="260" y2="128" stroke="#2a2e39" stroke-width="1.5"/>
       <polygon id="area" fill="#3fcf7e" fill-opacity=".1"/>
       <polyline id="curve" fill="none" stroke="#3fcf7e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
       <circle id="dot" r="6" fill="#3fcf7e" stroke="#15171d" stroke-width="2" cx="-20" cy="-20"/>
-      <text class="val first" id="firstVal" x="0" y="-20"></text>
-      <text class="val" id="lastVal" x="576" y="-20" text-anchor="end"></text>
+      <text class="val" id="lastVal" x="260" y="-20" text-anchor="end"></text>
       <text class="axis" x="0" y="150">começou do zero</text>
-      <text class="axis" x="576" y="150" text-anchor="end">agora</text>
+      <text class="axis" x="260" y="150" text-anchor="end">agora</text>
     </svg>
+  </div>
   </div>
   </div>
 
@@ -236,8 +273,6 @@
   const $ = (id) => document.getElementById(id);
   const fmt = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
   const signed = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + fmt.format(Math.abs(v));
-  const ARROW = { Up: "M7 2 L13 11 H1 Z", Down: "M7 12 L13 3 H1 Z", Left: "M2 7 L11 1 V13 Z", Right: "M12 7 L3 1 V13 Z" };
-  const ORDER = ["Left", "Right", "Up", "Down", "L", "R", "Select", "Start", "Y", "B", "X", "A"];
   if (new URLSearchParams(location.search).get("screen") === "off") document.body.classList.add("no-screen");
 
   const ICON = {
@@ -253,13 +288,11 @@
   const signedShort = (v) => Math.abs(v) < 10 && Math.round(v) !== v ? (v > 0 ? "+" : "−") + fmt2.format(Math.abs(Math.round(v * 10) / 10)) : signed(Math.round(v));
   const compact = new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 0 });
   const points = (v) => Math.abs(v) >= 10000 ? (v > 0 ? "+" : "−") + compact.format(Math.abs(v)) : signed(Math.round(v));
+  const ARROW = { Up: "M7 2 L13 11 H1 Z", Down: "M7 12 L13 3 H1 Z", Left: "M2 7 L11 1 V13 Z", Right: "M12 7 L3 1 V13 Z" };
+  const ORDER = ["Left", "Right", "Up", "Down", "L", "R", "Select", "Start", "Y", "B", "X", "A"];
   function text(el, value) { if (el.textContent !== value) el.textContent = value; }
   function html(el, value) { if (el.innerHTML !== value) el.innerHTML = value; }
   function capital(v) { return v ? v.charAt(0).toUpperCase() + v.slice(1) : v; }
-  function escapeHtml(v) {
-    return String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  }
-
   function keys(buttons) {
     if (!buttons || !buttons.length) return `<span class="key idle"></span>`;
     return [...buttons].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).map((b) => {
@@ -269,6 +302,12 @@
       return `<span class="key mid"></span>`;
     }).join("");
   }
+
+  function escapeHtml(v) {
+    return String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+
 
   let videoOn = false;
   $("frame").onerror = () => {
@@ -384,8 +423,34 @@
     ctx.putImageData(out, 0, 0);
   }
 
+  const CURVE_W = 260;
+  const NET_X = [8, 112, 216];
+  function column(n, x) {
+    return Array.from({ length: n }, (_, i) => [x, n === 1 ? 64 : 8 + (120 * i) / (n - 1)]);
+  }
+  function drawBrain(net) {
+    if (!net || !net.outputs) { html($("links"), ""); html($("neurons"), ""); return; }
+    const cols = [column(net.inputs.length, NET_X[0]), column(net.hidden.length, NET_X[1]), column(net.outputs.length, NET_X[2])];
+    const link = ([x1, y1], [x2, y2], w) => Math.abs(w) < 0.1 ? "" :
+      `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${w > 0 ? "#3fcf7e" : "#ff5a64"}" ` +
+      `stroke-opacity="${(0.15 + 0.75 * Math.abs(w)).toFixed(2)}" stroke-width="${(0.6 + 2.4 * Math.abs(w)).toFixed(1)}"/>`;
+    let lines = "";
+    net.to_hidden.forEach((row, i) => row.forEach((w, j) => { lines += link(cols[0][i], cols[1][j], w); }));
+    net.to_output.forEach((row, j) => row.forEach((w, k) => { lines += link(cols[1][j], cols[2][k], w); }));
+    html($("links"), lines);
+    const node = ([x, y], a, r, ring) =>
+      `<circle cx="${x}" cy="${y}" r="${r}" fill="#20232d"${ring ? ' stroke="#f2c230" stroke-width="2"' : ""}/>` +
+      `<circle cx="${x}" cy="${y}" r="${r}" fill="#f2c230" fill-opacity="${Math.max(0, Math.min(1, a)).toFixed(2)}"/>`;
+    const short = (t) => { const c = capital(t); return c.length > 16 ? c.slice(0, 15) + "…" : c; };
+    html($("neurons"),
+      net.inputs.map((a, i) => node(cols[0][i], a, 6)).join("") +
+      net.hidden.map((a, j) => node(cols[1][j], a, 5)).join("") +
+      net.outputs.map((o, k) => node(cols[2][k], o.p, 7, o.chosen) +
+        `<text class="out${o.chosen ? " chosen" : ""}" x="${NET_X[2] + 14}" y="${cols[2][k][1] + 5}">${escapeHtml(short(o.label))}</text>`).join(""));
+  }
+
   function placeLabel(label, coords, point, edgeX, dir) {
-    const width = label.getComputedTextLength() + 16 + 576 / Math.max(1, coords.length - 1);
+    const width = label.getComputedTextLength() + 16 + CURVE_W / Math.max(1, coords.length - 1);
     const under = coords.filter(([x]) => dir > 0 ? x <= edgeX + width : x >= edgeX - width).map(([, y]) => y);
     const above = Math.min(...under) - 12, below = Math.max(...under) + 22;
     const useBelow = below <= 124 && below - point[1] < point[1] - above;
@@ -393,46 +458,15 @@
     label.setAttribute("y", useBelow ? below : above);
   }
 
-  const FARM_TILES = 5;
-  const ROLE_NAMES = { start: "Começo", hotspot: "Onde morre", found: "Itens", furthest: "Mais longe", explore: "Explorador", review: "Revisão", ahead: "Fase seguinte", archive: "Arquivo", mix: "Misto" };
-  let farmOn = false, farmTiles = 0;
-  $("shots").onerror = () => { farmOn = false; };
-  function farmMask(n) {
-    const w = n * 96 + (n - 1) * 6;
-    const tiles = Array.from({ length: n }, (_, i) => `<rect x="${i * 102}" width="96" height="84" rx="4"/>`).join("");
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="84">${tiles}</svg>`;
-    const mask = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
-    const img = $("shots");
-    img.style.width = `${w}px`;
-    img.style.maskImage = img.style.webkitMaskImage = mask;
-  }
-  function nextVersion(at) {
-    if (!at) return "";
-    const left = Math.round(at - Date.now() / 1000);
-    const when = left <= 0 ? "gravando versão nova" : `próxima versão em ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
-    return `<span class="next">${ICON.clock}${when}</span>`;
-  }
-
-  function farm(training) {
-    const n = training ? training.screens || 0 : 0;
-    $("farm").hidden = n === 0;
-    if (n === 0) return;
-    html($("farmCap"), `<span>Treino agora: ${n} jogando a ${fmt2.format(training.speed)}×</span>${nextVersion(training.next_version_at)}`);
-    const shown = Math.min(n, FARM_TILES);
-    if (shown !== farmTiles) { farmTiles = shown; farmMask(shown); }
-    if (!farmOn) { farmOn = true; $("shots").src = "/treino?" + Date.now(); }
-    const roles = (training.roles || []).slice(0, shown);
-    const personas = training.personas || [];
-    html($("roles"), roles.map((r, i) => {
-      const p = personas[i];
-      if (!p) return `<span>${escapeHtml(ROLE_NAMES[r] || "")}</span>`;
-      const tint = /^#[0-9a-fA-F]{6}$/.test(p.color || "") ? ` class="persona" style="--tint:${p.color}"` : "";
-      return `<span${tint}>${escapeHtml(p.label)}</span>`;
-    }).join(""));
-  }
-
   const pinnedBy = {};
   // Três vagas fixas por tentativa em cada grupo: um termo só toma a vaga de outro se ficar bem maior, senão o placar troca de lugar a cada passo.
+  // Termo zerado ainda ocupa a coluna do lado em que já pagou; delta só sabe o lado depois de pagar.
+  const termSign = {};
+  function termSide(r) {
+    if (Math.abs(r.episode) >= 0.05) termSign[r.id] = Math.sign(r.episode);
+    return termSign[r.id] ?? (r.kind === "delta" ? 0 : Math.sign(r.weight));
+  }
+
   function pinnedTerms(group, all, episode) {
     const pinned = (pinnedBy[group] ??= { episode: null, ids: [] });
     if (pinned.episode !== episode) Object.assign(pinned, { episode, ids: [] });
@@ -444,6 +478,10 @@
       if (pinned.ids.length < 3) { pinned.ids.push(r.id); continue; }
       const weakest = pinned.ids.reduce((w, id) => (size(id) < size(w) ? id : w));
       if (Math.abs(r.episode) > 1.5 * size(weakest) + 1) pinned.ids[pinned.ids.indexOf(weakest)] = r.id;
+    }
+    for (const r of all) {
+      if (pinned.ids.length >= 3) break;
+      if (!pinned.ids.includes(r.id)) pinned.ids.push(r.id);
     }
     return pinned.ids.map((id) => byId.get(id));
   }
@@ -487,36 +525,40 @@
     toastTimer = setTimeout(() => el.classList.remove("on"), 12000 + 2500 * (items.length - 1));
   }
 
-  const MOODS = [
-    { min: 1, tone: "gain", label: "Confiante", icon: '<path d="M8 3l6 9H2z"/>' },
-    { min: -1, tone: "", label: "Tranquila", icon: '<circle cx="8" cy="8" r="4.5"/>' },
-    { min: -Infinity, tone: "loss", label: "Preocupada", icon: '<path d="M8 13L2 4h12z"/>' },
-  ];
-  const moodState = { episode: null, fast: 0, slow: 0, spread: 0, warm: 0, at: 0, shown: MOODS[1], since: 0 };
-  // O valor da rede muda de escala entre jogos e versões: o humor é a tendência recente
-  // contra a média, medida pela oscilação típica da sessão.
-  function mood(value, episode) {
-    const m = moodState, now = performance.now();
-    const dt = m.at ? Math.min(1, (now - m.at) / 1000) : 0;
-    const mix = (tau) => 1 - Math.exp(-dt / tau);
-    m.at = now;
-    if (m.episode !== episode) {
-      Object.assign(m, { episode, fast: value, slow: value, shown: MOODS[1], since: now });
-      return m.shown;
-    }
-    m.fast += (value - m.fast) * mix(0.3);
-    m.slow += (value - m.slow) * mix(2);
-    m.spread += (Math.abs(value - m.slow) - m.spread) * mix(60);
-    m.warm += dt;
-    const z = m.warm < 5 ? 0 : (m.fast - m.slow) / Math.max(m.spread, 1e-3);
-    const next = MOODS.find((x) => z >= x.min);
-    if (next !== m.shown && now - m.since > 800) { m.shown = next; m.since = now; }
-    return m.shown;
+  const STANCES = {
+    special: { tone: "", label: "Buscando especial", icon: '<path d="M8 1.5l1.9 4.1 4.4.5-3.3 3 .9 4.4L8 11.3l-3.9 2.2.9-4.4-3.3-3 4.4-.5z"/>' },
+    attack: { tone: "gain", label: "Atacando", icon: '<path d="M3 2l11 6-11 6z"/>' },
+    jump: { tone: "calm", label: "Pulando", icon: '<path d="M8 2l6 7h-4v5H6V9H2z"/>' },
+    crouch: { tone: "calm", label: "Agachada", icon: '<path d="M8 14l6-7h-4V2H6v5H2z"/>' },
+    move: { tone: "calm", label: "Se movendo", icon: '<path d="M2 3l5 5-5 5zM9 3l5 5-5 5z"/>' },
+    idle: { tone: "loss", label: "Parada", icon: '<path d="M4 3h3v10H4zM9 3h3v10H9z"/>' },
+  };
+  const ATTACK = ["Y", "X", "L", "B", "A", "R"];
+  const STANCE_WINDOW_MS = 5000, STANCE_HOLD_MS = 3000;
+  const stanceState = { samples: [], shown: null, since: 0, used: null, specialUntil: 0 };
+  // Os botões mudam a cada decisão: o estilo é o que dominou os últimos segundos e só troca depois de firmar.
+  function stance(s) {
+    const st = stanceState, now = performance.now();
+    const held = new Set(s.buttons || []);
+    const kind = ATTACK.some((b) => held.has(b)) ? "attack"
+      : held.has("Up") ? "jump" : held.has("Down") ? "crouch"
+      : held.has("Left") || held.has("Right") ? "move" : "idle";
+    st.samples.push({ t: now, kind });
+    while (st.samples.length && now - st.samples[0].t > STANCE_WINDOW_MS) st.samples.shift();
+    const used = s.moves ? s.moves.moves.reduce((a, m) => a + m.used, 0) : null;
+    if (used !== null && st.used !== null && used > st.used) st.specialUntil = now + STANCE_WINDOW_MS;
+    st.used = used;
+    const count = {};
+    for (const x of st.samples) count[x.kind] = (count[x.kind] || 0) + 1;
+    const share = (k) => (count[k] || 0) / st.samples.length;
+    const next = now < st.specialUntil ? "special"
+      : share("attack") >= 0.4 ? "attack"
+      : Object.keys(count).filter((k) => k !== "attack").sort((a, b) => count[b] - count[a])[0] || "idle";
+    if (!st.shown || (next !== st.shown && now - st.since > STANCE_HOLD_MS)) { st.shown = next; st.since = now; }
+    return STANCES[st.shown];
   }
-  const moodLine = (x) =>
-    `<div class="mood ${x.tone}"><svg viewBox="0 0 16 16" aria-hidden="true">${x.icon}</svg>${x.label}</div>`;
-
-  const tenths = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const stanceLine = (x) =>
+    `<div class="stance ${x.tone}"><svg viewBox="0 0 16 16" aria-hidden="true">${x.icon}</svg>${x.label}</div>`;
 
   function alternatives(probs, top) {
     const rows = probs.filter((p) => p !== top).slice(0, 2);
@@ -526,16 +568,6 @@
           return `<div class="alt"><span>${escapeHtml(capital(p.label))}</span><i><b style="width:${pct}%"></b></i><span>${pct}%</span></div>`;
         }).join("")}</div>`
       : "";
-  }
-
-  function showGhost(ghost) {
-    $("ghost").hidden = !ghost;
-    if (!ghost) return;
-    const el = $("ghostDelta"), d = ghost.delta;
-    el.className = "display" + (d === null ? "" : d < -0.05 ? " gain" : d > 0.05 ? " loss" : "");
-    text(el, d === null ? "além do recorde"
-      : Math.abs(d) <= 0.05 ? "empatado"
-      : d < 0 ? `−${tenths.format(-d)} s à frente` : `+${tenths.format(d)} s atrás`);
   }
 
   const HEAT_CELLS = 40;
@@ -574,7 +606,11 @@
       st.outcome = last.episode;
       if (last.episode === st.episode) {
         const final = last.progress, rec = st.record;
-        if (last.outcome === "finished") banner("Fase vencida!", "chegou ao fim da fase", "good");
+        const t = s.learning && s.learning.tournament;
+        const wall = t && t.wall != null && last.level === t.wall + 1 ? t.levels[t.wall] : null;
+        const fought = Boolean(s.level && s.level.fight);
+        if (last.outcome === "finished" && wall) banner(`Venceu o ${wall.name}!`, `no treino: ${fmt.format(wall.wins)} em ${fmt.format(wall.tries)}`, "good");
+        else if (last.outcome === "finished") banner(fought ? "Luta vencida!" : "Fase vencida!", fought ? "venceu o adversário" : "chegou ao fim da fase", "good");
         else if (rec > 0 && final > rec) banner("Novo recorde!", `terminou em ${say(final)} · antes ${say(rec)}`, "");
         else if (rec > 0 && rec - final <= 0.03 * span) banner("Quase!", `faltou ${say(Math.max(rec - final, span / 100))} para o recorde`, "near");
       }
@@ -607,6 +643,88 @@
     $("goalBar").style.width = `${Math.min(100, 100 * g.have / g.goal)}%`;
   }
 
+  const fitted = new Map();
+  document.fonts?.addEventListener("loadingdone", () => fitted.clear());
+  function fitLine(el, max, min) {
+    if (!el) return;
+    const key = `${max}|${el.textContent}`;
+    if (fitted.has(key)) { el.style.fontSize = `${fitted.get(key)}px`; return; }
+    let size = max;
+    el.style.fontSize = `${size}px`;
+    while (el.scrollWidth > el.clientWidth && size > min) el.style.fontSize = `${--size}px`;
+    // Medida feita com a fonte reserva fica errada quando a da web chega.
+    if (el.clientWidth > 0 && document.fonts?.status !== "loading") fitted.set(key, size);
+  }
+
+  const LOCK = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';
+  let seenSpecials = null;
+  function specials(list) {
+    $("specials").hidden = !list || list.length === 0;
+    if (!list || list.length === 0) return;
+    html($("specials"), list.map((sp) => sp.hits > 0
+      ? `<span class="special">${escapeHtml(sp.name)} <b>${fmt.format(sp.hits)}×</b></span>`
+      : `<span class="special locked">${LOCK}${escapeHtml(sp.name)}</span>`).join(""));
+    if (seenSpecials) {
+      const found = list.find((sp) => sp.hits > 0 && seenSpecials[sp.name] === 0);
+      if (found) banner(`Descobriu o ${found.name}!`, "primeiro acerto na live", "good");
+    }
+    seenSpecials = Object.fromEntries(list.map((sp) => [sp.name, sp.hits]));
+  }
+
+  let seenMoves = null, bestCombo = null;
+  function showMoves(m) {
+    const chips = m.moves.map((mv) => mv.hits > 0
+      ? `<span class="special">${escapeHtml(mv.name)} <b>${fmt.format(mv.hits)}×</b></span>`
+      : `<span class="special locked">${LOCK}${escapeHtml(mv.name)}</span>`).join("");
+    const c = m.combo;
+    const combo = c
+      ? `<div class="combo"><span class="n">Combo</span>` +
+        (c.now >= 2 ? `<b class="display gain">${c.now} golpes</b>` : `<b class="display">${c.best ? `${c.best} golpes` : "–"}</b>`) +
+        `<span class="why">${c.now >= 2 ? "agora" : c.best ? `o maior · ${fmt.format(c.count)} feitos` : "nenhum ainda"}</span></div>`
+      : "";
+    html($("moves"), `<div class="list"><span class="n">Golpes que ela aprendeu</span><div class="chips">${chips}</div></div>${combo}`);
+    if (seenMoves) {
+      const found = m.moves.find((mv) => mv.hits > 0 && seenMoves[mv.name] === 0);
+      if (found) banner(`Aprendeu o ${found.name}!`, "primeiro acerto na live", "good");
+      else if (c && bestCombo !== null && c.best > bestCombo) banner(`Combo de ${c.best} golpes!`, "o maior da IA na live", "good");
+    }
+    seenMoves = Object.fromEntries(m.moves.map((mv) => [mv.name, mv.hits]));
+    bestCombo = c ? c.best : null;
+  }
+
+  function ladder(t, level) {
+    $("ladder").hidden = !t || !t.levels || t.levels.length === 0;
+    if ($("ladder").hidden) return;
+    const foe = (level && t.levels.find((lv) => lv.name === level.name)) || (t.wall != null ? t.levels[t.wall] : null);
+    html($("wallText"), foe ? `${escapeHtml(foe.name)}: <b>${fmt.format(foe.wins)}</b> ${foe.wins === 1 ? "vitória" : "vitórias"} em ${fmt.format(foe.tries)}` : "");
+    // Ordem sorteada a cada partida: as lutas desta na ordem em que vieram, numeradas; as que faltam, depois.
+    const order = level && Array.isArray(level.order) ? level.order : null;
+    const rows = order
+      ? [...order.map((i, k) => ({ i, n: k + 1, now: k === order.length - 1 })),
+         ...t.levels.map((_, i) => i).filter((i) => !order.includes(i)).map((i) => ({ i, n: null, next: true }))]
+      : t.levels.map((_, i) => ({ i, now: Boolean(level && level.index === i + 1) }));
+    html($("rungs"), rows.map((r) => {
+      const lv = r.i == null ? null : t.levels[r.i];
+      const share = lv && lv.tries ? Math.round(100 * lv.wins / lv.tries) : 0;
+      const cls = ["rung", r.i != null && r.i === t.wall ? "wall" : "", r.now ? "now" : "", r.next ? "next" : ""].filter(Boolean).join(" ");
+      const n = order ? `<em>${r.n ?? ""}</em>` : "";
+      return `<div class="${cls}">${n}<span>${lv ? escapeHtml(lv.name) : "?"}</span><i><b style="width:${share}%"></b></i></div>`;
+    }).join(""));
+    $("rungs").querySelectorAll("span").forEach((el) => fitLine(el, 12, 9));
+  }
+
+  function showTally(t) {
+    if (!t) return;
+    const streak = t.streak.count > 1
+      ? `<b class="streak ${t.streak.kind === "win" ? "gain" : "loss"}">${t.streak.count} ${t.streak.kind === "win" ? "vitórias" : "derrotas"}</b>`
+      : `<b>–</b>`;
+    html($("tally"), `<div><span class="n">Vitórias hoje</span><b class="gain">${t.wins}</b></div>` +
+      `<div><span class="n">Derrotas</span><b class="loss">${t.losses}</b></div>` +
+      `<div><span class="n">Sequência</span>${streak}</div>` +
+      (t.hardest ? `<div class="hard">Mais difícil: ${escapeHtml(t.hardest.name)} (${t.hardest.losses} derrotas)</div>` : ""));
+    fitLine($("tally").querySelector(".streak"), 19, 12);
+  }
+
   function render(s) {
     toast(s.change);
     $("notice").hidden = !s.notice;
@@ -614,15 +732,18 @@
     goal(s.goal);
     modelChanged(s.model);
     text($("game"), s.game);
+    fitLine($("game"), 44, 22);
     const attempt = fmt.format(s.episode + 1);
-    const level = s.level ? `<span class="badge">${ICON.flag}Fase ${s.level.index}: ${escapeHtml(s.level.name)}</span>` : "";
+    const level = s.level ? `<span class="badge">${ICON.flag}${s.level.fight ? `Luta ${s.level.fight}` : `Fase ${s.level.index}`}: ${escapeHtml(s.level.name)}</span>` : "";
     $("won").hidden = !(s.won > 0);
-    if (s.won > 0) html($("won"), `${ICON.flag}${s.won} ${s.won === 1 ? "fase vencida" : "fases vencidas"}`);
+    const unit = s.level && s.level.fight ? ["luta", "lutas"] : ["fase", "fases"];
+    if (s.won > 0) html($("won"), `${ICON.flag}${s.won} ${s.won === 1 ? `${unit[0]} vencida` : `${unit[1]} vencidas`}`);
     const died = s.level_deaths || 0;
     html($("attempt"), level +
       `<span class="badge">${ICON.retry}Tentativa ${attempt}</span>` +
-      (died ? `<span class="badge">${ICON.skull}${fmt.format(died)} ${died === 1 ? "morte" : "mortes"} na fase</span>` : ""));
-    farm(s.learning && s.learning.training);
+      (died ? `<span class="badge">${ICON.skull}${fmt.format(died)} ${died === 1 ? "morte" : "mortes"} na ${unit[0]}</span>` : ""));
+    ladder(s.learning && s.learning.tournament, s.level);
+    if (s.specials) specials(s.specials);
     if (s.video && !videoOn) { videoOn = true; $("frame").src = "/video"; $("waiting").hidden = true; }
     else if (!s.video && s.frame) { $("frame").src = "data:image/png;base64," + s.frame; $("waiting").hidden = true; }
     if (s.net && s.net !== lastNet) {
@@ -641,24 +762,32 @@
     const raw = (v) => `${fmt.format(v)} ${s.progress_label === "pixels" ? "px" : s.progress_label}`;
     text($("progress"), length ? share(s.progress) : raw(s.progress));
     announce(s, length || Math.max(s.best, s.progress, 1) * 1.05, (v) => (length ? share(v) : raw(v)));
-    text($("best"), length ? "da fase" : "");
+    text($("best"), length ? (s.level && s.level.fight ? "da luta" : "da fase") : "");
     $("recordBadge").hidden = !(s.best > 0);
     if (s.best > 0) html($("recordBadge"), `${ICON.trophy}Recorde ${length ? share(s.best) : raw(s.best)}`);
 
     const top = s.probs.reduce((a, b) => (b.p > a.p ? b : a), s.probs[0]);
-    const feeling = mood(s.value, s.episode);
+    const style = stance(s);
     html($("choices"), top
-      ? `<div class="pick"><span class="keys">${keys(top.buttons)}</span><span class="name">${escapeHtml(capital(top.label))}</span></div>` +
-        moodLine(feeling) + alternatives(s.probs, top)
+      ? `<div class="pick"><span class="keys">${keys(top.buttons)}</span></div>` + stanceLine(style) + alternatives(s.probs, top)
       : "");
-    showGhost(s.ghost);
+    $("choices").querySelectorAll(".alt span:first-child").forEach((el) => fitLine(el, 14, 9));
     showDeaths(s, length);
     const active = s.rewards.filter((r) => r.enabled);
-    const terms = [
-      ...pinnedTerms("gain", active.filter((r) => r.episode > 0), s.episode),
-      ...pinnedTerms("loss", active.filter((r) => r.episode < 0), s.episode),
-    ];
-    html($("score"), `<div class="total"><span class="n">Pontos</span><b class="display">${points(s.episode_reward)}</b></div>` +
+    const unknown = active.filter((r) => termSide(r) === 0);
+    const gains = pinnedTerms("gain", [...active.filter((r) => termSide(r) > 0), ...unknown], s.episode);
+    const losses = pinnedTerms(
+      "loss", [...active.filter((r) => termSide(r) < 0), ...unknown.filter((r) => !gains.includes(r))], s.episode);
+    const terms = [...gains, ...losses];
+    $("score").classList.toggle("solo", !!s.moves);
+    $("moves").hidden = !s.moves;
+    if (s.moves) {
+      const net = (pick) => s.rewards.reduce((sum, r) => sum + pick(r.episode, 0), 0);
+      const lost = s.episode_lost ?? net(Math.min), won = s.episode_gained ?? net(Math.max);
+      html($("score"), `<div class="total"><span class="n">Pontos agora</span><b class="display">${points(s.episode_reward)}</b>` +
+        `<span class="why"><i class="loss">${signedShort(lost)}</i> <i class="gain">${signedShort(won)}</i></span></div>`);
+      showMoves(s.moves);
+    } else html($("score"), `<div class="total"><span class="n">Pontos</span><b class="display">${points(s.episode_reward)}</b></div>` +
       terms.map((r) => {
         const v = r.episode, tone = v > 0.05 ? "gain" : v < -0.05 ? "loss" : "";
         const now = EVENT_KINDS.has(r.kind) && r.step !== 0 ? " now" : "";
@@ -667,25 +796,26 @@
       }).join(""));
 
 
+    drawBrain(s.network);
+    showTally(s.tally);
+
     const curve = (s.learning && s.learning.curve) || { points: [], episodes: 0 };
     const pts = curve.points;
     if (pts.length > 1) {
       const top = Math.max(...pts, 1);
-      const coords = pts.map((v, i) => [576 * i / (pts.length - 1), 128 - (v / top) * 96]);
+      const coords = pts.map((v, i) => [CURVE_W * i / (pts.length - 1), 128 - (v / top) * 96]);
       const line = coords.map((c) => c.map((n) => n.toFixed(1)).join(",")).join(" ");
       $("curve").setAttribute("points", line);
-      $("area").setAttribute("points", `0,128 ${line} 576,128`);
-      const first = coords[0], last = coords[coords.length - 1];
+      $("area").setAttribute("points", `0,128 ${line} ${CURVE_W},128`);
+      const last = coords[coords.length - 1];
       const unit = s.progress_label === "pixels" ? "px" : s.progress_label;
-      const levels = curve.unit === "fase";
-      const where = (v) => levels ? reached(v) : `${fmt.format(v)} ${unit}`;
+      const levels = curve.unit === "fase", wins = curve.unit === "vitorias";
+      const where = (v) => levels ? reached(v) : wins ? `${Math.round(v)}% de vitórias` : `${fmt.format(v)} ${unit}`;
       $("dot").setAttribute("cx", last[0]); $("dot").setAttribute("cy", last[1]);
-      text($("firstVal"), where(pts[0]));
       text($("lastVal"), where(pts[pts.length - 1]));
-      placeLabel($("firstVal"), coords, first, 0, 1);
-      placeLabel($("lastVal"), coords, last, 576, -1);
+      placeLabel($("lastVal"), coords, last, CURVE_W, -1);
       const a = pts[0], b = pts[pts.length - 1];
-      html($("gain"), levels
+      html($("gain"), levels || wins
         ? ""
         : a > 0 && b / a >= 1.2
           ? `<b class="display">${fmt2.format(Math.round(b / a * 10) / 10)}×</b>mais longe que no início`
@@ -712,7 +842,6 @@
     if (!wasLost) return;
     wasLost = false;
     if (videoOn) $("frame").src = "/video?" + Date.now();
-    farmOn = false;
   };
 </script>
 </body>

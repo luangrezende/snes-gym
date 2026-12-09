@@ -1,9 +1,12 @@
 import pytest
 
+from snes_gym import game as g
+from snes_gym import reward
 from snes_gym.game import RewardTerm
 from snes_gym.reward import RewardEngine
+from snes_gym.training.train import TrainConfig
 
-from .conftest import make_game
+from .conftest import make_game, preset
 
 
 def _engine(rewards, progress=None, end=None):
@@ -514,3 +517,150 @@ def test_persona_multiplies_only_the_rewards_it_values():
     assert e.step({"x": 10, "lives": 3}).terms == {"p": 60, "t": -1}
     e.set_persona({})
     assert e.step({"x": 20, "lives": 3}).terms == {"p": 20, "t": -1}
+
+
+def _miss_engine(steps=3):
+    return _engine(
+        [
+            {
+                "id": "whiff",
+                "kind": "miss",
+                "when": "x == 1",
+                "until": "lives < lives_prev",
+                "steps": steps,
+                "weight": -1,
+            }
+        ]
+    )
+
+
+def test_miss_pays_once_when_the_window_passes_without_a_hit():
+    e = _miss_engine()
+    e.reset({"x": 0, "lives": 9})
+    paid = [e.step({"x": x, "lives": 9}).terms.get("whiff", 0) for x in (1, 0, 0, 0, 0)]
+    assert paid == [0, 0, 0, -1, 0]
+
+
+def test_miss_does_not_pay_when_the_hit_lands_late_inside_the_window():
+    e = _miss_engine()
+    e.reset({"x": 0, "lives": 9})
+    paid = [
+        e.step({"x": x, "lives": hp}).terms.get("whiff", 0)
+        for x, hp in ((1, 9), (0, 9), (0, 8), (0, 8), (0, 8))
+    ]
+    assert paid == [0, 0, 0, 0, 0]
+
+
+def test_miss_marks_active_and_forgets_tries_on_reset():
+    e = _miss_engine(steps=1)
+    e.reset({"x": 0, "lives": 9})
+    e.step({"x": 1, "lives": 9})
+    e.reset({"x": 0, "lives": 9})
+    assert e.step({"x": 0, "lives": 9}).terms == {}
+    e.step({"x": 1, "lives": 9})
+    missed = e.step({"x": 0, "lives": 9})
+    assert missed.terms == {"whiff": -1} and missed.active == {"whiff"}
+
+
+@pytest.mark.parametrize(
+    "term",
+    [
+        {"id": "m", "kind": "miss", "when": "x == 1", "weight": -1},
+        {"id": "m", "kind": "miss", "when": "x == 1", "until": "lives < 3", "steps": 0, "weight": -1},
+        {"id": "m", "kind": "step", "until": "lives < 3", "weight": -1},
+    ],
+)
+def test_miss_needs_try_hit_and_window_and_until_only_fits_miss(term):
+    from snes_gym.game import GameError
+
+    with pytest.raises(GameError):
+        _engine([term])
+
+
+def _chain_engine(steps=2):
+    return _engine([{"id": "combo", "kind": "chain", "value": "x", "steps": steps, "weight": 2}])
+
+
+def test_chain_pays_more_for_each_hit_that_follows_the_last_one_quickly():
+    e = _chain_engine()
+    e.reset({"x": 0, "lives": 9})
+    paid = [e.step({"x": x, "lives": 9}).terms.get("combo", 0) for x in (0, 5, 9, 9, 12, 20)]
+    assert paid == [0, 0, 2, 0, 4, 6]
+
+
+def test_chain_starts_over_after_a_long_pause_or_a_new_fight():
+    e = _chain_engine()
+    e.reset({"x": 0, "lives": 9})
+    paid = [e.step({"x": x, "lives": 9}).terms.get("combo", 0) for x in (0, 5, 9, 9, 9, 9, 12, 0, 4, 8)]
+    assert paid == [0, 0, 2, 0, 0, 0, 0, 0, 0, 2]
+
+
+def test_chain_pays_at_most_the_cap():
+    e = _chain_engine()
+    e.reset({"x": 0, "lives": 9})
+    paid = [e.step({"x": x, "lives": 9}).terms.get("combo", 0) for x in range(1, 15)]
+    assert max(paid) == 2 * reward.CHAIN_CAP
+
+
+def test_chain_with_growth_multiplies_the_pay_of_each_extra_hit_up_to_the_cap():
+    e = _engine([{"id": "combo", "kind": "chain", "value": "x", "steps": 2, "weight": 3, "growth": 2}])
+    e.reset({"x": 0, "lives": 9})
+    paid = [e.step({"x": x, "lives": 9}).terms.get("combo", 0) for x in range(1, 12)]
+    assert paid[:7] == [0, 0, 3, 6, 12, 24, 48]
+    assert max(paid) == 3 * reward.CHAIN_GROWTH_CAP
+
+
+def test_growth_only_fits_chain_and_must_grow():
+    with pytest.raises(g.GameError, match="growth"):
+        _engine([{"id": "combo", "kind": "chain", "value": "x", "steps": 2, "weight": 1, "growth": 1}])
+    with pytest.raises(g.GameError, match="growth"):
+        _engine([{"id": "t", "kind": "step", "weight": 1, "growth": 2}])
+
+
+def test_chain_needs_the_damage_value_and_a_short_window():
+    with pytest.raises(g.GameError, match="chain' precisa de value"):
+        _engine([{"id": "combo", "kind": "chain", "steps": 3, "weight": 1}])
+    with pytest.raises(g.GameError, match="entre 1 e 60"):
+        _engine([{"id": "combo", "kind": "chain", "value": "x", "steps": 0, "weight": 1}])
+
+
+_SMW_START = {
+    "x": 16,
+    "y": 336,
+    "anim": 0,
+    "lives": 4,
+    "goal": 0,
+    "exit": 0,
+    "coins": 0,
+    "dragon": 0,
+    "power": 0,
+}
+
+
+def _smw_value_after_stopping_at_the_first_koopa(then):
+    """Valor descontado, com o gamma do treino, do que vem depois de parar a 288 px, diante do primeiro Koopa."""
+    e = RewardEngine(g.parse(preset("super-mario-world.json")))
+    e.reset(_SMW_START)
+    for x in range(_SMW_START["x"] + 4, _SMW_START["x"] + 289, 4):
+        e.step({**_SMW_START, "x": x})
+    here = {**_SMW_START, "x": x}
+    if then == "die":
+        step = e.step({**here, "lives": 3})
+        return step.total, step.outcome
+    value, discount, gamma = 0.0, 1.0, TrainConfig(minutes=1).gamma
+    while True:
+        step = e.step(here)
+        value += discount * step.total
+        discount *= gamma
+        if step.outcome:
+            return value, step.outcome
+
+
+def test_smw_preset_waiting_at_the_first_koopa_is_worth_no_more_than_dying_there():
+    """O fim por tempo esgotado chega centenas de passos depois e o desconto quase o apaga: quem torna a espera tão
+    ruim quanto morrer é o custo de cada passo parado. Mais barato que isso, o PPO aprende a esperar o tempo acabar."""
+    dying, outcome = _smw_value_after_stopping_at_the_first_koopa("die")
+    assert outcome == "failed"
+    waiting, outcome = _smw_value_after_stopping_at_the_first_koopa("wait")
+    assert outcome == "timeout"
+    assert waiting <= dying

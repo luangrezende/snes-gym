@@ -132,9 +132,9 @@ public sealed partial class RewardItem : JsonItem
     [ObservableProperty] private string outcome;
     [ObservableProperty] private bool ignoreHold;
 
-    public bool UsesValue => Kind is "delta" or "record";
+    public bool UsesValue => Kind is "delta" or "record" or "chain";
     public bool UsesEvery => Kind == "milestone";
-    public bool UsesSteps => Kind == "stall";
+    public bool UsesSteps => Kind is "stall" or "miss" or "chain";
     public bool UsesOutcome => Kind == "end";
     public bool UsesHold => Kind is "progress" or "milestone";
 

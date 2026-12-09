@@ -76,6 +76,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         "gpu": _gpu(),
         "torch": _torch(),
         "emuhawk": str(emu) if emu else "BLOCKED: não configurado (snes-gym config set --emuhawk)",
+        "snes9x_core": str(
+            Settings.load().snes9x_core() or "não configurado (snes-gym config set --snes9x-core)"
+        ),
         "games": f"{len(games)} ({sum(x['ready'] for x in games)} prontos para treinar)",
     }
     emit(report, args.json)
@@ -90,6 +93,12 @@ def cmd_config_set(args: argparse.Namespace) -> int:
             print(f"EmuHawk não encontrado: {path}", file=sys.stderr)
             return EXIT_FAIL
         settings.emuhawk_path = str(path.resolve())
+    if args.snes9x_core:
+        path = Path(args.snes9x_core)
+        if not path.is_file():
+            print(f"núcleo Snes9x não encontrado: {path}", file=sys.stderr)
+            return EXIT_FAIL
+        settings.snes9x_core_path = str(path.resolve())
     print(f"salvo em {settings.save()}")
     return EXIT_OK
 
@@ -204,8 +213,9 @@ def register(sub: Any) -> None:
     sub.add_parser("doctor", help="diagnóstico do ambiente").set_defaults(func=cmd_doctor)
 
     config = sub.add_parser("config", help="configuração local").add_subparsers(dest="action", required=True)
-    cs = config.add_parser("set", help="caminho do EmuHawk")
+    cs = config.add_parser("set", help="caminho do EmuHawk e do núcleo Snes9x (libretro) do treino rápido")
     cs.add_argument("--emuhawk")
+    cs.add_argument("--snes9x-core")
     cs.set_defaults(func=cmd_config_set)
 
     game = sub.add_parser("game", help="jogos").add_subparsers(dest="action", required=True)

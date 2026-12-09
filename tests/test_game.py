@@ -16,6 +16,90 @@ def test_smk_preset_parses_with_the_verified_layout():
     assert game.versus is not None and game.versus.player == 2
 
 
+def test_action_sequence_is_read_with_its_frames_and_plain_actions_hold_for_action_repeat():
+    game = make_game(
+        action_repeat=4,
+        actions=[
+            {"name": "anda", "buttons": ["Right"]},
+            {
+                "name": "hadouken",
+                "buttons": ["Down", "Right", "Y"],
+                "sequence": [{"buttons": ["Down"], "frames": 2}, {"buttons": ["Right", "Y"], "frames": 3}],
+            },
+        ],
+    )
+    walk, fireball = game.inputs(0), game.inputs(1)
+    assert [(sorted(b for b, on in held.items() if on), n) for held, n in walk] == [(["Right"], 4)]
+    assert [(sorted(b for b, on in held.items() if on), n) for held, n in fireball] == [
+        (["Down"], 2),
+        (["Right", "Y"], 3),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("sequence", "message"),
+    [
+        ([{"buttons": ["Z"], "frames": 2}], "botão desconhecido"),
+        ([{"buttons": ["Down"], "frames": 0}], "quadros"),
+        ([{"buttons": ["Down"], "frames": 17}], "quadros"),
+        ([], "sequência vazia"),
+    ],
+)
+def test_invalid_action_sequence_is_refused_with_the_reason(sequence, message):
+    with pytest.raises(g.GameError, match=message):
+        make_game(actions=[{"name": "especial", "buttons": ["Y"], "sequence": sequence}])
+
+
+def _sf2t_fight(frames):
+    from snes_gym.reward import RewardEngine
+
+    game = g.parse(preset("street-fighter-2-turbo.json"))
+    per_point = -next(t.weight for t in game.rewards if t.id == "hit")
+    engine = RewardEngine(game)
+    names = ("p1hp", "p2hp", "p1wins", "p2wins", "round")
+    engine.reset({**dict(zip(names, (176, 176, 0, 0, 0), strict=True)), "timer": 0x98})
+    hits, outcome = 0.0, None
+    for frame in frames:
+        result = engine.step({**dict(zip(names, frame, strict=True)), "timer": 0x90})
+        hits += result.terms.get("hit", 0.0)
+        outcome = result.outcome or outcome
+    return engine.best_progress, round(hits / per_point), outcome
+
+
+def test_sf2t_win_counted_on_the_knockout_frame_measures_exactly_two_life_bars():
+    progress, hits, outcome = _sf2t_fight(
+        [
+            (176, 176, 0, 0, 0),
+            (176, 120, 0, 0, 0),
+            (150, 70, 0, 0, 0),
+            (150, 20, 0, 0, 0),
+            (150, 0, 1, 0, 0),
+            (150, 0, 1, 0, 1),
+            (176, 176, 1, 0, 1),
+            (176, 120, 1, 0, 1),
+            (170, 60, 1, 0, 1),
+            (160, 0, 2, 0, 1),
+        ]
+    )
+    assert (progress, hits, outcome) == (352, 352, "finished")
+
+
+def test_sf2t_winner_life_passing_through_zero_between_rounds_is_not_damage():
+    progress, hits, _ = _sf2t_fight(
+        [
+            (176, 176, 0, 0, 0),
+            (176, 120, 0, 0, 0),
+            (176, 70, 0, 0, 0),
+            (176, 54, 0, 0, 0),
+            (0, 54, 0, 1, 0),
+            (0, 0, 0, 1, 0),
+            (0, 0, 0, 1, 1),
+            (176, 176, 0, 1, 1),
+        ]
+    )
+    assert (progress, hits) == (122, 122)
+
+
 @pytest.mark.parametrize("name", [p.name for p in sorted(PRESETS.glob("*.json"))])
 def test_every_preset_parses(name):
     g.parse(preset(name))
