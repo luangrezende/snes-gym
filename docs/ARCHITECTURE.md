@@ -124,7 +124,7 @@ servidor HTTP em 127.0.0.1 serve a página fixa e empurra o estado por SSE. O Ri
 
 ## Partida contra o Rival
 
-`play` abre o EmuHawk com um config próprio que liga o controle 2 do BSNES, carrega a largada do `versus` e controla
+`play` abre o EmuHawk com um config próprio que liga o controle 2 do Snes9x, carrega a largada do `versus` e controla
 só a porta da IA. O P1 fica com quem joga. A policy recebe a viewport do `versus`, sorteia a ação como no treino e o jogo corre a
 100%: sem savestate depois da largada, sem RAM na decisão. Se a resposta atrasar mais que `--watchdog-ms`, o Lua solta
 a porta da IA e o jogo segue.

@@ -7,7 +7,8 @@ Níveis: PASS (rodou e passou), PASS mock (infra com emulador falso), Validado n
 | O quê | Resultado |
 |---|---|
 | Motor genérico (`snes_gym`) | jogo inteiro definido em game.json; nenhum código por jogo |
-| Ponte com core real (BSNES) | `repeat=4` avança 4 quadros; leitura de RAM em lote (`READ`) e dump (`DUMP`) |
+| Ponte com core real (Snes9x) | `repeat=4` avança 4 quadros; leitura de RAM em lote (`READ`) e dump (`DUMP`) |
+| Snes9x direto (`retro/`, `--backend snes9x`) | núcleo libretro por ctypes, mesmo protocolo 3; KI: 0 divergência de RAM em 1.019 decisões contra o EmuHawk, tela ±2; sf2t: 0 em 1.493 passos (boot, menu, luta) sem direções opostas juntas (com Esquerda+Direita o EmuHawk diverge; nenhuma ação usa); host testado com núcleo falso (`tests/test_retro_host.py`); treino barrado só sem as largadas em `states/snes9x/` (`snes9x_blockers`) |
 | SMK com o motor novo | Rival v4 termina as 5 voltas em 1.193 passos (79,5 s), 8,7% na areia; contador de volta 128→133 observado até a chegada |
 | DKC: RAM | `x` 0x088B u16le, `lives` 0x0575 u8, `bananas` 0x0529 u8, achados por dumps da WRAM (procedência no preset) |
 | DKC: baselines | aleatória: progresso mediano 1.609 px, 3 de 3 morrem; só correr: 318 px e morre no 1º Gnawty |
@@ -65,9 +66,19 @@ Níveis: PASS (rodou e passou), PASS mock (infra com emulador falso), Validado n
 | Tamanho da fase pelas largadas do caminho | Testado | Ropey sem chegada do começo: 7998 px (auto1609+6389, auto7205+793, auto7606+392); vale na live ao reabrir |
 | Largada da fase seguinte conferida | PASS real | `enter_check` Right 60: Ropey anda 172 px, Hijinx 281 px, cabana do Cranky 0 (descartada); antes o B do mapa gravou a Reptile dentro do Cranky |
 | Treino novo não reaproveita run antigo | PASS (unidade) | sem `--resume`, tag com `meta.json` já existente é recusada; na live, `--tag live1` pegou a pasta da manhã e a live seguiu o checkpoint velho |
-| Personalidades no treino | PASS (unidade) + real | 5 personalidades (Coletor, Caçador, Apressado, Explorador, Insistente) com multiplicadores próprios e um plano de entrada cada; nome e cor na página do treino e no overlay |
+| Personalidades no treino | PASS (unidade) + real | dkc com 5 personalidades (Coletor, Caçador, Apressado, Explorador, Insistente) e sf2t com 3 (Agressivo, Defensivo, Técnico), com multiplicadores próprios e um plano de entrada cada; nome e cor na página do treino e no overlay |
+| Torneio, especiais e placar das personalidades no overlay | PASS (unidade) + fake renderizado | `rival.tournament` (linhagem inteira, quarentena fora), `live/specials.py`, `persona` por tentativa no `episodes.jsonl` (vale a partir do próximo treino) |
+| Papel `level:<fase>` em `campaign.roles` (emulador que só treina aquela fase) | PASS (unidade) + validado no treino real (sf2t-ken, emulador 8 no Ken) | `campaign.role_pool`, validação em `game.load`; sem largada gravada cai no `mix`; overlay mostra o nome da fase no quadro do emulador |
+| Passo `play` na entrada de fase (a rede joga a fase bônus na live) | PASS (unidade) + validado no emulador real (Balrog → bônus → Vega) | `GameEnv.play`, `campaign.enter_next(player=...)`; live passa a própria rede; treino e gravação de largada continuam parados nesse passo |
+| Rede neural no overlay | PASS (unidade) + fake renderizado | Canais da convolução → neurônios densos → ações, ligações peso × ativação (`telemetry.NetworkView`, ~3,4 ms por atualização na GPU); entra na live no próximo reinício do worker |
+| Recompensa `miss` (tentativa sem acerto na janela) | PASS (unidade) | Cobra a tentativa (`when`) só se o acerto (`until`) não vier em `steps` passos; no sf2t, golpe no vazio sem punir hadouken nem golpe atrasado. Treino e live passam a usar no próximo reinício |
 | Pilha de quadros maior sem perder o aprendido | PASS (unidade) + real | DKC retomado de 4 para 8 quadros em cor (`widen_inputs` com `per_frame` 3); quadros antigos na frente até o treino usá-los |
 | Página do treino (`train-view`) | Validado no navegador | 12 emuladores numa grade, os do mesmo papel ou personalidade lado a lado; reconecta sozinha depois de reiniciar o servidor |
 | Corte por parado só com avanço ou célula nova do treino | PASS (unidade) + real | no topo da Coral o esconder caiu de ~75% para ~20% das tentativas e morrer tentando passou a valer tanto quanto esconder |
 | Arquivo de células (Go-Explore) | PASS (unidade) + real | `archive.py`, papel `archive`: no treino real 92 das 155 primeiras tentativas largaram de células; na Coral saturou em 44 células sem nenhuma nova e sem passar de x 1792 (beco com a Squidge no canto de cima) |
+| Ponte 3: `RUN` (ação inteira + RAM + tela do último quadro num pedido) | PASS (unidade) + paridade no EmuHawk real | 400 passos idênticos à ponte 2 (`tools/check_bridge_parity.py`); +31% decisões/s com 8 envs; ponte 2 segue aceita (`docs/TRAINING-OPTIMIZATION.md`) |
+| Rewind do EmuHawk desligado nas instâncias do motor | PASS (unidade) + medido | −9 a −11% de CPU por quadro emulado |
+| Avaliação por adversário com Wilson (`tools/eval_opponents.py`) | real | baseline do sf2t: 20 lutas × 12 adversários em 11,4 min (`artifacts/bench/eval-segueb-sample.json`) |
+| `campaign.review_weights` e `campaign.target` | PASS (unidade) | efeito no treino NOT RUN (experimento de curriculum em `docs/TRAINING-OPTIMIZATION.md`) |
+| Killer Instinct (`ki`) | real | RAM provada quadro a quadro (procedência no preset); campanha por `tools/fight_campaign.py`; treino `ki-zero` rodando; live abre do boot (`live.intro`), golpes e combo na faixa de baixo (`moves`/`combo`, `live/moves.py`, testado), derrota pelo continue do jogo (Start+Y tocados, `every`) e game over pelas telas do jogo até uma partida nova sem savestate (`live.game_over`), fase pelo adversário na tela (`p2char`, `when`); 11 fases (os 10 lutadores + Eyedol, largadas EmuHawk e Snes9x); vitória e derrota quando a janela Danger acaba (`p1danger`/`p2danger`), finalização paga `finish` e acende o golpe `Finalização` (`kind: finisher`) |
 | Velocidade do treino | aberto (PEND-036) | um run nasceu a 174 passos/s (tempo real) em vez de ~440; reiniciar resolveu, causa não achada |

@@ -116,7 +116,7 @@ without replaying the beginning. Cleared levels keep a share of the attempts so 
 ## How it works
 
 ```text
-EmuHawk (BSNES)                              Python (snes_gym)
+EmuHawk (Snes9x)                             Python (snes_gym)
  └─ src/lua/bridge.lua  ── TCP loopback ──▶  bridge       short commands, correlated ids, timeout, protocol v2
         │ comm.mmfScreenshot()               perception   viewport crop, resize, grayscale, frame stack
         └──── named memory (PNG) ──────────▶ env          Gymnasium env: actions → buttons, RAM signals → reward

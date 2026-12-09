@@ -64,12 +64,25 @@ Ele mostra os sinais no passo da chegada e por `--after` quadros depois (transi�
 ~70 rodadas: `goal` 0x1493 vai a 254 na fita (x 4824) e `exit` 0x0DD5 vai a 1 no fade. Os sinais da chegada também
 servem para medir o caminho até a fase seguinte (passo 7).
 
+Em jogo de luta, `tools/fight_campaign.py` monta a campanha inteira: vence cada luta pela mesma busca, deixa o jogo
+seguir até a luta seguinte e grava a largada no primeiro quadro em que o P1 obedece (segurar direita muda o x), com
+um quadro `.png` para dar nome ao adversário. Se depois da vitória da busca não vier outra luta (o jogo não confirmou: no KI, uma troca no último golpe vira GAME OVER), refaz a busca com outra semente (`--attempts`). A busca conta a derrota antes da chegada quando as duas valem no mesmo quadro. Ex. do Killer Instinct:
+
+```powershell
+uv run python tools/fight_campaign.py ki <largada.State> --fights 12 --prefix ki --out artifacts/route/ki/camp `
+    --win "p2lost >= 1 and p2hp == 0 and p1hp > 0" --lose "p1lost >= 1 and p1hp == 0" --progress "p2lost * 120 + 120 - p2hp" `
+    --fresh "p1hp == 120 and p2hp == 120 and p1lost == 0 and p2lost == 0"
+```
+
 ## 5. Montar o preset
 
 Copie um preset parecido de `configs/games/` e ajuste:
 
 - **Ações**: combinações que um jogador usa (correr, pular para frente, pular parado, voltar). Depois do primeiro
   treino, ação nova só no **fim** da lista: o treino alarga a rede ao retomar; tirar ou reordenar quebra os modelos.
+  Comando que é uma sequência (golpe especial de luta) vira uma ação com `sequence`: cada trecho segura seus botões
+  por `frames` quadros (1 a 16) e `buttons` fica só para o overlay acender. Ex. do hadouken do Ryu virado para a
+  direita: `[{"buttons": ["Down"], "frames": 2}, {"buttons": ["Down", "Right"], "frames": 2}, {"buttons": ["Right", "L"], "frames": 3}]`.
 - **Viewport e percepção**: corte o HUD; use cor (`grayscale: false`). No DKC um inimigo roxo sumia no cinza.
 - **Progresso**: o sinal de posição, com `max_jump` para ignorar teleporte (morte, cano, sala bônus).
 - **Fim**: `failed` no sinal de morte (`lives < lives_prev` pega a morte que vem depois de uma vida extra),
