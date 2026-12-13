@@ -48,3 +48,12 @@ A visão do sf2t não inclui a HUD (viewport y 0,277–0,96): com ela, a rede de
 - Sem escrita na memória do jogo para jogar, sem rewind/savestate/turbo a favor da IA em partida contra humano.
 - Mock de emulador só em teste de infraestrutura e rotulado; integração real sem emulador é BLOCKED, nunca PASS.
 - Só controlar a porta do jogador da IA (`joypad.set(t, player)`); watchdog solta só essa porta.
+
+<!-- BEGIN:ai-engine-tools -->
+## AI Engine Tools
+Hub (stable). Stack detectada: csharp, python, dotnet-desktop.
+Skills, agentes, hooks, regras, memória e MCP vêm da engine no nível do usuário e valem para todo projeto; nada é fixado aqui.
+Núcleo no CLAUDE.md do usuário; regras por caminho em `~/.claude/rules/ai-engine/` (carregam só ao tocar arquivo compatível).
+Pendências: `aet pending add`. Checkpoint de tarefa longa: `.claude/session/checkpoint.md`.
+Regra de negócio, decisão e comando deste projeto ficam fora deste bloco.
+<!-- END:ai-engine-tools -->

@@ -42,3 +42,7 @@ SaveRAM/
 *.sqlite
 *.log
 .claude/settings.json.bak-*
+
+# ai-engine-tools
+.claude/session/
+.claude/.ai-engine/

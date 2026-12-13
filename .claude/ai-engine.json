@@ -1,0 +1,59 @@
+{
+  "framework": "ai-engine-tools",
+  "channel": "stable",
+  "scope": "project",
+  "profiles": [
+    "dotnet",
+    "python",
+    "desktop",
+    "infra",
+    "ai-game-learning"
+  ],
+  "plugins": [
+    "design",
+    "frontend",
+    "machine-learning",
+    "research-methods"
+  ],
+  "mcp": [],
+  "stack": {
+    "languages": [
+      "csharp",
+      "python"
+    ],
+    "frameworks": [
+      "dotnet-desktop"
+    ],
+    "tests": [
+      "pytest",
+      "xunit"
+    ],
+    "tools": [
+      "github-actions"
+    ],
+    "architecture": [],
+    "signals": [],
+    "summary": "csharp, python, dotnet-desktop"
+  },
+  "managed": {},
+  "installedAt": "2026-12-09T15:05:36.6430972-03:00",
+  "denied": [
+    "mcp__obs__start_stream",
+    "mcp__obs__stop_stream",
+    "mcp__obs__toggle_stream",
+    "mcp__obs__start_record",
+    "mcp__obs__stop_record",
+    "mcp__obs__toggle_record",
+    "mcp__obs__toggle_record_pause",
+    "mcp__obs__set_stream_service_settings",
+    "mcp__obs__get_stream_service_settings",
+    "mcp__obs__set_profile_parameter",
+    "mcp__obs__send_stream_caption",
+    "mcp__obs__start_virtual_cam",
+    "mcp__obs__start_replay_buffer",
+    "mcp__obs__save_replay_buffer"
+  ],
+  "profileOff": [
+    "engineering-hub@ai-engine-tools"
+  ]
+}

@@ -28,5 +28,12 @@
     "ask": [
       "Bash(git push*)"
     ]
+  },
+  "enabledPlugins": {
+    "design@ai-engine-tools": true,
+    "frontend@ai-engine-tools": true,
+    "machine-learning@ai-engine-tools": true,
+    "research-methods@ai-engine-tools": true,
+    "engineering-hub@ai-engine-tools": false
   }
 }
