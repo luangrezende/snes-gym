@@ -11,7 +11,6 @@ from snes_gym import game as g
 from snes_gym.bridge.link import Frame
 from snes_gym.retro.local import connect
 from snes_gym.training.envworker import WorkerSpec
-from snes_gym.training.procvec import ProcessVecEnv
 from tests.conftest import make_raw
 from tests.test_retro_host import FakeCore
 
@@ -64,6 +63,9 @@ def fake_opener(spec: WorkerSpec):
 
 @pytest.fixture
 def vec(tmp_path):
+    pytest.importorskip("stable_baselines3")
+    from snes_gym.training.procvec import ProcessVecEnv
+
     path = tmp_path / "game.json"
     g.write_json_atomic(path, make_raw())
     game = g.load(path)
